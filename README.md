@@ -94,16 +94,7 @@ The layout is re-read every 10 minutes, so new projects and options are picked u
 
 The firmware's encoder and the app's decoder are both tested against the same audio files in `firmware/test/vectors/`, so they can't drift apart.
 
-**Releases:** push a tag like `v1.1.0`. The [release workflow](.github/workflows/release.yml) builds the firmware and a signed APK and attaches both to a GitHub release. APK signing uses these repository secrets:
-
-| Secret | Value |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | `base64 < rn-app/android/keys/release.jks` |
-| `ANDROID_LINEAGE_BASE64` | `base64 < rn-app/android/keys/lineage.bin` |
-| `ANDROID_KEYSTORE_PASSWORD` | `storePassword` from `rn-app/android/keys/keystore.properties` |
-| `ANDROID_KEY_ALIAS` | `keyAlias` from the same file |
-
-Without them, the release still gets the firmware and a debug-signed APK, which is fine for testing but can't update an installed release build.
+**Releases:** push a tag like `v1.1.0` (it must match `versionName` in `rn-app/android/app/build.gradle`). The [release workflow](.github/workflows/release.yml) builds the firmware and the APK and attaches both to a GitHub release. No secrets are needed. The release APK is signed with the generic React Native test key: it installs fine on a new phone but can't update a phone that already has a build signed with your own key. Build those updates locally with `rn-app/scripts/build-release.sh`, which uses the key in `rn-app/android/keys/`.
 
 ## Files
 

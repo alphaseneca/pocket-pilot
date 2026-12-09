@@ -44,11 +44,6 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    env:
-      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      LINEAGE_B64: ${{ secrets.ANDROID_LINEAGE_BASE64 }}
-      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
     steps:
       - name: Checkout (SHA-256 repo; actions/checkout only handles SHA-1)
         working-directory: .
@@ -74,24 +69,15 @@ jobs:
       - name: Kotlin unit tests
         working-directory: rn-app/android
         run: ./gradlew :app:testDebugUnitTest --console=plain
-      - name: Signed APK (release key)
-        if: env.KEYSTORE_B64 != ''
-        working-directory: rn-app
+      - name: APK
+        working-directory: rn-app/android
         run: |
-          mkdir -p android/keys
-          echo "$KEYSTORE_B64" | base64 -d > android/keys/release.jks
-          echo "$LINEAGE_B64" | base64 -d > android/keys/lineage.bin
-          printf 'storeFile=keys/release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEYSTORE_PASSWORD" > android/keys/keystore.properties
-          ./scripts/build-release.sh
-          mv "dist/IdeaStick-$VERSION.apk" "$GITHUB_WORKSPACE/IdeaStick-$VERSION.apk"
-          rm -rf android/keys
-      - name: APK without release key (debug-signed)
-        if: env.KEYSTORE_B64 == ''
-        run: |
-          echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; attaching a debug-signed APK"
-          cd rn-app/android && ./gradlew :app:assembleRelease --console=plain
-          mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/IdeaStick-$VERSION-debug-signed.apk"
+          # Signed with the generic React Native test key: fine for a fresh
+          # install, but it can't update a phone that has a build signed with
+          # the owner's release key (those are built locally with
+          # rn-app/scripts/build-release.sh).
+          ./gradlew :app:assembleRelease --console=plain
+          mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/IdeaStick-$VERSION.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: apk
