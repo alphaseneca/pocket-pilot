@@ -19,9 +19,17 @@ jobs:
       run:
         working-directory: firmware
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.tag || github.ref }}
+      - name: Checkout (SHA-256 repo; actions/checkout only handles SHA-1)
+        working-directory: .
+        env:
+          REF: ${{ inputs.tag || github.ref }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -42,9 +50,17 @@ jobs:
       KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.tag || github.ref }}
+      - name: Checkout (SHA-256 repo; actions/checkout only handles SHA-1)
+        working-directory: .
+        env:
+          REF: ${{ inputs.tag || github.ref }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
       - name: Tag must match the app version
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"

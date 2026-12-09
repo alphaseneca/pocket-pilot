@@ -21,7 +21,17 @@ jobs:
       run:
         working-directory: firmware
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout (SHA-256 repo; actions/checkout only handles SHA-1)
+        working-directory: .
+        env:
+          REF: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -48,7 +58,17 @@ jobs:
       run:
         working-directory: rn-app
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout (SHA-256 repo; actions/checkout only handles SHA-1)
+        working-directory: .
+        env:
+          REF: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -63,7 +83,17 @@ jobs:
     name: App Android (unit tests + APK)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout (SHA-256 repo; actions/checkout only handles SHA-1)
+        working-directory: .
+        env:
+          REF: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD
       - uses: ./.github/actions/android-setup
       - name: Kotlin unit tests
         working-directory: rn-app/android
