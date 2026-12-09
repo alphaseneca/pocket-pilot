@@ -1,0 +1,27 @@
+name: Android build setup
+description: JDK 17, Node 22, npm deps, Android SDK packages and caches for rn-app
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: 17
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: rn-app/package-lock.json
+    - name: npm ci
+      shell: bash
+      working-directory: rn-app
+      run: npm ci
+    - uses: android-actions/setup-android@v3
+    - name: Android SDK packages
+      shell: bash
+      run: sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1" > /dev/null
+    - uses: gradle/actions/setup-gradle@v4
+    - uses: actions/cache@v4
+      with:
+        path: rn-app/android/app/libs/sherpa-onnx-2.0.3.aar
+        key: sherpa-onnx-2.0.3-aar

@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware (tests + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio
+      - name: Unit tests (host)
+        run: pio test -e native
+      - name: Build for M5StickC Plus
+        run: pio run -e m5stick-c-plus
+      - name: Merge flashable image
+        run: ./scripts/merge-bin.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/.pio/build/m5stick-c-plus/IdeaStick-firmware-M5StickCPlus.bin
+
+  app-js:
+    name: App JS (types, lint, tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rn-app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rn-app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm test -- --ci
+
+  app-android:
+    name: App Android (unit tests + APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/android-setup
+      - name: Kotlin unit tests
+        working-directory: rn-app/android
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+      - name: Build release APK (debug-signed)
+        working-directory: rn-app/android
+        run: ./gradlew :app:assembleRelease --console=plain
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-test-reports
+          path: rn-app/android/app/build/reports/tests/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-debug-signed
+          path: rn-app/android/app/build/outputs/apk/release/app-release.apk

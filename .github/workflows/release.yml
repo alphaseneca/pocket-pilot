@@ -1,0 +1,101 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v1.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - run: pio test -e native
+      - run: pio run -e m5stick-c-plus
+      - run: ./scripts/merge-bin.sh "$GITHUB_WORKSPACE/IdeaStick-firmware-M5StickCPlus.bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: IdeaStick-firmware-M5StickCPlus.bin
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      LINEAGE_B64: ${{ secrets.ANDROID_LINEAGE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Tag must match the app version
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION=$(grep -m1 versionName rn-app/android/app/build.gradle | sed -E 's/.*"(.*)".*/\1/')
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::Tag $TAG doesn't match versionName $VERSION in rn-app/android/app/build.gradle"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/android-setup
+      - name: Kotlin unit tests
+        working-directory: rn-app/android
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+      - name: Signed APK (release key)
+        if: env.KEYSTORE_B64 != ''
+        working-directory: rn-app
+        run: |
+          mkdir -p android/keys
+          echo "$KEYSTORE_B64" | base64 -d > android/keys/release.jks
+          echo "$LINEAGE_B64" | base64 -d > android/keys/lineage.bin
+          printf 'storeFile=keys/release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEYSTORE_PASSWORD" > android/keys/keystore.properties
+          ./scripts/build-release.sh
+          mv "dist/IdeaStick-$VERSION.apk" "$GITHUB_WORKSPACE/IdeaStick-$VERSION.apk"
+          rm -rf android/keys
+      - name: APK without release key (debug-signed)
+        if: env.KEYSTORE_B64 == ''
+        run: |
+          echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; attaching a debug-signed APK"
+          cd rn-app/android && ./gradlew :app:assembleRelease --console=plain
+          mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/IdeaStick-$VERSION-debug-signed.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: IdeaStick-*.apk
+
+  publish:
+    needs: [firmware, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: sha256sum *.bin *.apk | tee SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            IdeaStick-firmware-M5StickCPlus.bin
+            IdeaStick-*.apk
+            SHA256SUMS.txt

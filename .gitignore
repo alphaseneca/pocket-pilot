@@ -1,0 +1,11 @@
+.DS_Store
+# Local Claude Code settings
+.claude/
+# PlatformIO
+firmware/.pio/
+firmware/.vscode/
+# Built firmware image (CI attaches it to releases)
+IdeaStick-firmware-M5StickCPlus.bin
+# Legacy Flutter build output
+legacy/flutter-app/build/
+legacy/flutter-app/.dart_tool/
