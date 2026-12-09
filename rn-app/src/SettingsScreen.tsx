@@ -194,7 +194,7 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
           <Text style={{ color: t.text, fontSize: 15 }}>Allow running in the background</Text>
           <Text style={{ color: t.sub, fontSize: 13 }}>Needed to receive notes while the app is closed.</Text>
         </Pressable>
-        <Text style={[styles.version, { color: t.sub }]}>Idea Stick 1.1.0</Text>
+        <Text style={[styles.version, { color: t.sub }]}>Idea Stick 0.1.0</Text>
       </ScrollView>
     </View>
   );

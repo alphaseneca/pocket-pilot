@@ -38,7 +38,7 @@ cd firmware && pio run -t upload
 ```bash
 cd rn-app && npm install
 ./scripts/build-release.sh
-adb install -r dist/IdeaStick-1.1.0.apk
+adb install -r dist/IdeaStick-0.1.0.apk
 ```
 
 `build-release.sh` signs with the release key in `rn-app/android/keys/` (`release.jks`, its passwords in `keystore.properties`, and `lineage.bin`, which rotates from the old debug key so existing installs upgrade without losing data). **Back up that folder.** Without it you can't ship updates to the installed app.
@@ -94,7 +94,7 @@ The layout is re-read every 10 minutes, so new projects and options are picked u
 
 The firmware's encoder and the app's decoder are both tested against the same audio files in `firmware/test/vectors/`, so they can't drift apart.
 
-**Releases:** push a tag like `v1.1.0` (it must match `versionName` in `rn-app/android/app/build.gradle`). The [release workflow](.github/workflows/release.yml) builds the firmware and the APK and attaches both to a GitHub release. No secrets are needed. The release APK is signed with the generic React Native test key: it installs fine on a new phone but can't update a phone that already has a build signed with your own key. Build those updates locally with `rn-app/scripts/build-release.sh`, which uses the key in `rn-app/android/keys/`.
+**Releases:** push a tag like `v0.1.0` (it must match `versionName` in `rn-app/android/app/build.gradle`). The [release workflow](.github/workflows/release.yml) builds the firmware and the APK and attaches both to a GitHub release. No secrets are needed. The release APK is signed with the generic React Native test key: it installs fine on a new phone but can't update a phone that already has a build signed with your own key. Build those updates locally with `rn-app/scripts/build-release.sh`, which uses the key in `rn-app/android/keys/`.
 
 ## Files
 
