@@ -21,7 +21,7 @@ jobs:
       run:
         working-directory: firmware
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -48,7 +48,7 @@ jobs:
       run:
         working-directory: rn-app
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -63,7 +63,7 @@ jobs:
     name: App Android (unit tests + APK)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/android-setup
       - name: Kotlin unit tests
         working-directory: rn-app/android
