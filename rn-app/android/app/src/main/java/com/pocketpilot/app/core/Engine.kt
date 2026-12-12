@@ -111,6 +111,8 @@ class Engine private constructor(private val ctx: Context) {
     init {
         transcriber.use(modelById(prefs.getString("speech_model", null)))
         watchNetwork()
+        // Notes where nothing was said (kept by older versions) are removed.
+        synchronized(store) { store.notes.filter { it.stage == Stage.READY && saidNothing(it.transcript) } }.forEach { deleteNote(it.id) }
         processQueue()
         scanImports()
         main.postDelayed(::periodicSync, 5_000)
@@ -600,6 +602,10 @@ class Engine private constructor(private val ctx: Context) {
         buzz(if (discard) 1 else 2)
         phoneChanged()
         if (discard || pcm.size < PhoneRecorder.RATE / 2) return
+        if (!Audio.hasSpeech(pcm, PhoneRecorder.RATE, 400.0)) {
+            log.add(Step.TRANSCRIBE, null, true, "Phone recording had no speech; not kept")
+            return
+        }
         val id = System.nanoTime().toString()
         val file = File(store.audioDir, "$id.wav")
         Audio.writeWav(file, Audio.normalize(pcm), PhoneRecorder.RATE)
@@ -628,7 +634,13 @@ class Engine private constructor(private val ctx: Context) {
     // ------------------------------------------------------------ pipeline
     private fun onClip(clip: ReceivedClip): Boolean {
         if (store.hasStickClip(clip.clipId)) return true // already have it (stick resent)
-        val samples = Audio.normalize(Audio.decodeAdpcm(clip.adpcm))
+        val pcm = Audio.decodeAdpcm(clip.adpcm)
+        if (!Audio.hasSpeech(pcm, clip.sampleRate, 60.0)) {
+            log.add(Step.TRANSCRIBE, null, true, "Stick recording had no speech; not kept")
+            link.showOnStick("Hmm|Nothing heard")
+            return true // the stick can delete it
+        }
+        val samples = Audio.normalize(pcm)
         val id = System.nanoTime().toString()
         val file = File(store.audioDir, "$id.wav")
         Audio.writeWav(file, samples, clip.sampleRate)
@@ -706,12 +718,12 @@ class Engine private constructor(private val ctx: Context) {
                     if (text.isBlank()) "Nothing heard" else "${text.length} characters with ${transcriber.model.label}",
                     JSONObject().put("model", transcriber.model.id).put("ms", System.currentTimeMillis() - started).put("text", text),
                 )
-                if (text.isBlank()) {
-                    n.title = "(nothing heard)"
-                    n.stage = Stage.READY
-                    store.save()
+                if (saidNothing(text)) {
+                    // Nothing said: don't keep an empty note around.
+                    store.remove(n)
+                    log.add(Step.TRANSCRIBE, n.id, true, "Nothing said; note deleted")
                     changed()
-                    link.showOnStick("Hmm|Could not hear anything. Hold the button and speak closer.")
+                    link.showOnStick("Hmm|Nothing heard")
                     return
                 }
                 n.title = Note.quickTitle(text)

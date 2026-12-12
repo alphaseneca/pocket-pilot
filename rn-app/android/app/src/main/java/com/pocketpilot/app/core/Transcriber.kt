@@ -56,6 +56,13 @@ private const val NEPALI_REPO =
  * Keeps Devanagari, Latin letters, digits and common punctuation; drops stray
  * symbols a model sometimes emits, and squeezes spaces.
  */
+/** True when a transcript has no words worth keeping (empty, punctuation, or just "um"). */
+fun saidNothing(text: String): Boolean {
+    val words = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    val fillers = setOf("uh", "um", "umm", "hmm", "hm", "mm", "ah", "eh", "oh", "er", "erm")
+    return words.isEmpty() || words.all { it in fillers }
+}
+
 fun cleanTranscript(raw: String): String {
     val sb = StringBuilder(raw.length)
     for (ch in raw) {

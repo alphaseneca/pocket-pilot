@@ -3,8 +3,6 @@ import { PermissionsAndroid, Pressable, StyleSheet, Text, View } from 'react-nat
 import { AppState, PocketPilot } from './native';
 import { Theme } from './theme';
 
-const HOLD_MS = 500;
-
 async function micAllowed() {
   const p = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
   if (await PermissionsAndroid.check(p)) return true;
@@ -16,12 +14,11 @@ function clock(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Hold to talk and let go to save; or tap to start and tap again to save. */
+/** Hold to talk, let go to save. */
 export function RecordButton({ t, s }: { t: Theme; s: AppState }) {
   const recording = s.phone.recording;
   const [now, setNow] = useState(Date.now());
-  const pressedAt = useRef(0);
-  const startedHere = useRef(false);
+  const holding = useRef(false);
 
   useEffect(() => {
     if (!recording) return;
@@ -31,21 +28,15 @@ export function RecordButton({ t, s }: { t: Theme; s: AppState }) {
   }, [recording]);
 
   const onPressIn = async () => {
-    pressedAt.current = Date.now();
-    startedHere.current = false;
-    if (recording) return;
-    if (!(await micAllowed())) return;
-    startedHere.current = true;
+    holding.current = true;
+    // The first time, Android asks for the mic; hold again after allowing it.
+    if (!(await micAllowed()) || !holding.current) return;
     PocketPilot.startRecording();
   };
 
   const onPressOut = () => {
-    const held = Date.now() - pressedAt.current >= HOLD_MS;
-    if (startedHere.current) {
-      if (held) PocketPilot.stopRecording(); // push to talk; a short tap keeps it recording
-    } else if (recording) {
-      PocketPilot.stopRecording();
-    }
+    holding.current = false;
+    PocketPilot.stopRecording();
   };
 
   return (
@@ -54,18 +45,19 @@ export function RecordButton({ t, s }: { t: Theme; s: AppState }) {
         <View style={[styles.pill, { backgroundColor: t.card, borderColor: t.border }]}>
           <View style={styles.redDot} />
           <Text style={[styles.time, { color: t.text }]}>{clock(now - s.phone.startedAt)}</Text>
-          <Pressable onPress={() => PocketPilot.discardRecording()} hitSlop={12} accessibilityLabel="Discard recording">
-            <Text style={[styles.discard, { color: t.sub }]}>✕</Text>
-          </Pressable>
         </View>
       )}
       <Pressable
         onPressIn={onPressIn}
         onPressOut={onPressOut}
+        delayLongPress={60_000}
         accessibilityRole="button"
-        accessibilityLabel={recording ? 'Save recording' : 'Record a note'}
-        style={({ pressed }) => [styles.fab, { backgroundColor: recording ? '#E5484D' : t.primary, transform: [{ scale: pressed ? 1.08 : 1 }] }]}>
-        {recording ? <View style={styles.stop} /> : <Mic />}
+        accessibilityLabel="Hold to record a note"
+        style={({ pressed }) => [
+          styles.fab,
+          { backgroundColor: recording ? '#E5484D' : t.primary, transform: [{ scale: pressed ? 0.9 : 1 }], elevation: pressed ? 1 : 6 },
+        ]}>
+        <Mic />
       </Pressable>
     </View>
   );
@@ -93,8 +85,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   redDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5484D', marginRight: 8 },
-  time: { fontSize: 16, fontVariant: ['tabular-nums'], marginRight: 14 },
-  discard: { fontSize: 16 },
+  time: { fontSize: 16, fontVariant: ['tabular-nums'] },
   fab: {
     width: 72,
     height: 72,
@@ -103,7 +94,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 6,
   },
-  stop: { width: 22, height: 22, borderRadius: 4, backgroundColor: '#FFFFFF' },
   mic: { alignItems: 'center' },
   micHead: { width: 14, height: 22, borderRadius: 7, backgroundColor: '#FFFFFF' },
   micArc: { width: 24, height: 12, marginTop: -6, borderBottomLeftRadius: 12, borderBottomRightRadius: 12, borderWidth: 2.5, borderTopWidth: 0, borderColor: '#FFFFFF' },

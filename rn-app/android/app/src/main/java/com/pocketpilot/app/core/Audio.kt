@@ -45,6 +45,27 @@ object Audio {
         return out
     }
 
+    /**
+     * Milliseconds of likely speech: 20 ms frames clearly louder than the room's
+     * noise floor (and than [minRms], so pure hiss doesn't count).
+     */
+    fun speechMs(pcm: ShortArray, rate: Int, minRms: Double): Int {
+        val frame = maxOf(1, rate / 50)
+        val n = pcm.size / frame
+        if (n == 0) return 0
+        val rms = DoubleArray(n) { f ->
+            var sum = 0.0
+            for (i in f * frame until (f + 1) * frame) sum += pcm[i].toDouble() * pcm[i]
+            kotlin.math.sqrt(sum / frame)
+        }
+        val floor = rms.sorted()[n / 10]
+        val threshold = maxOf(minRms, floor * 3)
+        return rms.count { it > threshold } * 20
+    }
+
+    /** At least a quarter second of speech. Phone mic: minRms ~400; the stick's quieter mic: lower. */
+    fun hasSpeech(pcm: ShortArray, rate: Int, minRms: Double) = speechMs(pcm, rate, minRms) >= 250
+
     /** Float samples in [-1, 1], boosted so the loudest part sits at ~90 % (the mic is quiet). */
     fun normalize(pcm: ShortArray): FloatArray {
         var peak = 1
