@@ -6,10 +6,14 @@ The UI is TypeScript in `src/`. The parts that must keep running with the app cl
 |---|---|
 | `StickLink.kt` | Bluetooth LE link to the stick: clip transfer, acks, time sync, status messages |
 | `Audio.kt` | IMA-ADPCM decoder, WAV files |
-| `Transcriber.kt` | On-phone speech recognition (sherpa-onnx: Parakeet or Whisper) |
-| `Notion.kt` | Reads your database (columns, options, linked projects, recent rows) and creates rows |
-| `Organizer.kt` | Claude or Gemini fills in that database's columns from the transcript |
-| `Engine.kt` | Pipeline: stick → audio → transcript → sorted → Notion |
+| `Transcriber.kt` | On-phone speech recognition (sherpa-onnx: Parakeet, Whisper or Nepali IndicConformer) |
+| `Brain.kt` | The second brain on the phone: Areas, Goals, Projects, Resources and GTD tasks, with changes waiting for Notion |
+| `Notes.kt` | Notes and where each is filed |
+| `Organizer.kt` | Claude or Gemini files a note with PARA + GTD, limited to places that exist |
+| `ActivityLog.kt` | What happened to each note, including the AI's prompt and answer |
+| `Notion.kt` | Small Notion API client |
+| `SecondBrain.kt` | Finds or creates the six Notion databases, writes notes/tasks/projects, reads back edits |
+| `Engine.kt` | Pipeline and sync: stick → audio → transcript → filed → Notion, offline-first |
 
 ```bash
 npm ci

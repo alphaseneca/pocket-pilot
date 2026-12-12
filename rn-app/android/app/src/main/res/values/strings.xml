@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Pocket Pilot</string>
+    <string name="widget_description">Tap to record a note, tap again to save it</string>
+    <string name="shortcut_record">Record note</string>
 </resources>

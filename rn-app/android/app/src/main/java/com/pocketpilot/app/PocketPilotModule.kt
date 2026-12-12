@@ -54,15 +54,54 @@ class PocketPilotModule(private val rc: ReactApplicationContext) : ReactContextB
     @ReactMethod fun setApiKey(key: String) { engine.setApiKey(key) }
     @ReactMethod fun setGeminiKey(key: String) { engine.setGeminiKey(key) }
     @ReactMethod fun setProvider(p: String) { engine.setProvider(p) }
-    @ReactMethod fun connectNotion(token: String, db: String) { engine.connectNotion(token, db) }
+    @ReactMethod fun setOutputLanguage(l: String) { engine.setOutputLanguage(l) }
+    @ReactMethod fun setInstructions(houseRules: String, custom: String, useCustom: Boolean) {
+        engine.setInstructions(houseRules, custom, useCustom)
+    }
+    @ReactMethod fun resetInstructions() { engine.resetInstructions() }
+    @ReactMethod fun connectNotion(token: String, root: String) { engine.connectNotion(token, root) }
     @ReactMethod fun disconnectNotion() { engine.disconnectNotion() }
-    @ReactMethod fun refreshNotion() { engine.refreshNotion(true) }
-    @ReactMethod fun setCategories(csv: String) { engine.setCategories(csv.split(",")) }
+    @ReactMethod fun startRecording() { com.pocketpilot.app.RecordService.send(reactApplicationContext, com.pocketpilot.app.RecordService.START) }
+    @ReactMethod fun stopRecording() { com.pocketpilot.app.RecordService.send(reactApplicationContext, com.pocketpilot.app.RecordService.STOP) }
+    @ReactMethod fun discardRecording() { com.pocketpilot.app.RecordService.send(reactApplicationContext, com.pocketpilot.app.RecordService.DISCARD) }
+    @ReactMethod fun syncNow() { engine.requestSync(forcePull = true) }
     @ReactMethod fun setSpeechModel(id: String) { engine.setSpeechModel(id) }
     @ReactMethod fun downloadModel() { engine.transcriber.download() }
     @ReactMethod fun retry(id: String) { engine.retry(id) }
     @ReactMethod fun deleteNote(id: String) { engine.deleteNote(id) }
-    @ReactMethod fun updateNote(id: String, json: String) { engine.updateNote(id, JSONObject(json)) }
+    @ReactMethod fun moveNote(id: String, placeId: String?) { engine.moveNote(id, placeId) }
+    @ReactMethod fun acceptSuggestion(id: String) { engine.acceptSuggestion(id) }
+    @ReactMethod fun createSuggestedProject(id: String) { engine.createSuggestedProject(id) }
+    @ReactMethod fun archiveNote(id: String, archived: Boolean) { engine.archiveNote(id, archived) }
+    @ReactMethod fun renameNote(id: String, title: String) { engine.renameNote(id, title) }
+    @ReactMethod fun setTaskStatus(id: String, status: String) { engine.setTaskStatus(id, status) }
+
+    @ReactMethod
+    fun saveItem(json: String, p: Promise) {
+        try {
+            p.resolve(engine.saveItem(JSONObject(json)))
+        } catch (e: Exception) {
+            p.reject("save", e.message, e)
+        }
+    }
+
+    @ReactMethod fun getLogs(noteId: String?, p: Promise) { background(p) { engine.logList(noteId) } }
+    @ReactMethod fun getLogEntry(id: String, p: Promise) { background(p) { engine.logEntry(id) } }
+    @ReactMethod fun rerun(noteId: String, p: Promise) { background(p) { engine.rerun(noteId) } }
+    @ReactMethod fun applyRerun(noteId: String) { engine.applyRerun(noteId) }
+    @ReactMethod fun discardRerun(noteId: String) { engine.discardRerun(noteId) }
+    @ReactMethod fun exportLog(p: Promise) { background(p) { engine.exportLog() } }
+
+    /** Runs slow work (files, network) off the bridge thread. */
+    private fun background(p: Promise, work: () -> String) {
+        Thread {
+            try {
+                p.resolve(work())
+            } catch (e: Exception) {
+                p.reject("error", e.message ?: e.toString(), e)
+            }
+        }.start()
+    }
 
     @ReactMethod
     fun isIgnoringBatteryOptimizations(p: Promise) {

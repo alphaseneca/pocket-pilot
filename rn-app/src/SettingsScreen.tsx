@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { AppState, PocketPilot, Provider } from './native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, OutputLanguage, PocketPilot, Provider } from './native';
 import { Theme } from './theme';
 import { Button, Chip, Header, Progress, SectionTitle } from './ui';
 
@@ -28,18 +28,18 @@ function KeyInput({ t, value, onChange, placeholder }: { t: Theme; value: string
 export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack: () => void }) {
   const [claudeKey, setClaudeKey] = useState(s.apiKey);
   const [geminiKey, setGeminiKey] = useState(s.geminiKey);
-  const [cats, setCats] = useState(s.categories.join(', '));
   const [notionToken, setNotionToken] = useState(s.notion.token);
-  const [notionDb, setNotionDb] = useState(s.notion.db);
+  const [notionRoot, setNotionRoot] = useState(s.notion.root);
+  const [houseRules, setHouseRules] = useState(s.instructions.houseRules);
+  const [custom, setCustom] = useState(s.instructions.custom || s.instructions.builtIn);
+  const [useCustom, setUseCustom] = useState(s.instructions.useCustom);
+  const [showBuiltIn, setShowBuiltIn] = useState(false);
+  const ins = s.instructions;
+  const insChanged = houseRules.trim() !== ins.houseRules || useCustom !== ins.useCustom || (useCustom && custom.trim() !== ins.custom);
   const tr = s.transcriber;
   const n = s.notion;
 
   const input = [styles.input, { color: t.text, borderColor: t.border, backgroundColor: t.card }];
-  const link = (label: string, url: string) => (
-    <Text style={{ color: t.primary }} onPress={() => Linking.openURL(url)}>
-      {label}
-    </Text>
-  );
 
   return (
     <View style={styles.flex}>
@@ -47,9 +47,6 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {/* ---------------------------------------------------------- AI */}
         <SectionTitle t={t}>Sorting with AI</SectionTitle>
-        <Text style={{ color: t.sub }}>
-          Only the text of each note is sent, never the audio. The AI works out what the note is about and files it.
-        </Text>
         <View style={[styles.row, styles.gap]}>
           {(['claude', 'gemini'] as Provider[]).map(p => (
             <Chip key={p} t={t} label={p === 'claude' ? 'Claude' : 'Gemini'} selected={s.provider === p} onPress={() => PocketPilot.setProvider(p)} />
@@ -66,9 +63,6 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               }}
               placeholder="Claude API key"
             />
-            <Text style={[styles.help, { color: t.sub }]}>
-              Get a key at {link('console.anthropic.com', 'https://console.anthropic.com/settings/keys')}. Uses Claude Opus 5.5.
-            </Text>
           </>
         ) : (
           <>
@@ -81,31 +75,78 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               }}
               placeholder="Gemini API key"
             />
-            <Text style={[styles.help, { color: t.sub }]}>
-              Get a key at {link('aistudio.google.com/apikey', 'https://aistudio.google.com/apikey')} (restrict it to the Gemini API). Uses Gemini 3.5 Flash-Lite.
-            </Text>
           </>
         )}
 
+        <Text style={[styles.label, { color: t.sub }]}>Write titles, summaries and tasks in</Text>
+        <View style={styles.row}>
+          {([
+            ['en', 'English'],
+            ['ne', 'नेपाली'],
+            ['same', 'Same as spoken'],
+          ] as [OutputLanguage, string][]).map(([v, label]) => (
+            <Chip key={v} t={t} label={label} selected={s.outputLanguage === v} onPress={() => PocketPilot.setOutputLanguage(v)} />
+          ))}
+        </View>
+
+        {/* ---------------------------------------------------------- instructions */}
+        <SectionTitle t={t}>AI instructions (v{ins.version})</SectionTitle>
+        <Text style={[styles.label, { color: t.sub }]}>Your rules</Text>
+        <TextInput
+          style={[input, styles.multi]}
+          value={houseRules}
+          onChangeText={setHouseRules}
+          multiline
+          placeholder="e.g. Invoices go to Area: Finance"
+          placeholderTextColor={t.sub}
+        />
+        <Pressable onPress={() => setUseCustom(!useCustom)} style={styles.radioRow}>
+          <View style={[styles.box, { borderColor: useCustom ? t.primary : t.sub, backgroundColor: useCustom ? t.primary : 'transparent' }]} />
+          <Text style={{ color: t.text, flex: 1 }}>Replace the built-in instructions</Text>
+        </Pressable>
+        {useCustom ? (
+          <TextInput style={[input, styles.multi, styles.mono]} value={custom} onChangeText={setCustom} multiline />
+        ) : (
+          <>
+            <Button t={t} kind="text" label={showBuiltIn ? 'Hide built-in instructions' : 'Show built-in instructions'} onPress={() => setShowBuiltIn(!showBuiltIn)} />
+            {showBuiltIn && <Text selectable style={[styles.mono, styles.help, { color: t.sub }]}>{ins.builtIn}</Text>}
+          </>
+        )}
+        <View style={[styles.row, styles.gap]}>
+          <Button t={t} label="Save instructions" disabled={!insChanged} onPress={() => PocketPilot.setInstructions(houseRules, custom, useCustom)} />
+          <Button
+            t={t}
+            kind="text"
+            label="Reset"
+            onPress={() => {
+              setHouseRules('');
+              setCustom(ins.builtIn);
+              setUseCustom(false);
+              PocketPilot.resetInstructions();
+            }}
+          />
+        </View>
+
         {/* ---------------------------------------------------------- Notion */}
         <SectionTitle t={t}>Notion</SectionTitle>
-        <Text style={{ color: t.sub }}>
-          Connect a Notion database and every note becomes a row in it. Categories, status, tags and projects come from the
-          database's own options, so nothing gets made up.
-        </Text>
-        <KeyInput t={t} value={notionToken} onChange={setNotionToken} placeholder="Notion integration token (ntn_...)" />
+        <KeyInput t={t} value={notionToken} onChange={setNotionToken} placeholder="Notion personal access token (ntn_...)" />
         <TextInput
           style={[input, styles.space]}
-          value={notionDb}
-          onChangeText={setNotionDb}
-          placeholder="Database link (Share → Copy link)"
+          value={notionRoot}
+          onChangeText={setNotionRoot}
+          placeholder="Optional: page to create missing databases in"
           placeholderTextColor={t.sub}
           autoCapitalize="none"
           autoCorrect={false}
         />
         <View style={[styles.row, styles.gap]}>
-          <Button t={t} label={n.connected ? 'Save and reconnect' : 'Connect'} disabled={n.busy} onPress={() => PocketPilot.connectNotion(notionToken, notionDb)} />
-          {n.connected && <Button t={t} kind="text" label="Refresh" disabled={n.busy} onPress={() => PocketPilot.refreshNotion()} />}
+          <Button
+            t={t}
+            label={n.connected ? 'Look again' : 'Find my second brain'}
+            disabled={n.busy}
+            onPress={() => PocketPilot.connectNotion(notionToken, notionRoot)}
+          />
+          {n.connected && <Button t={t} kind="text" label="Sync now" disabled={n.syncing} onPress={() => PocketPilot.syncNow()} />}
           {n.connected && (
             <Button
               t={t}
@@ -113,47 +154,31 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               label="Disconnect"
               onPress={() => {
                 setNotionToken('');
-                setNotionDb('');
                 PocketPilot.disconnectNotion();
               }}
             />
           )}
         </View>
-        {n.busy && <Progress t={t} value={null} />}
+        {(n.busy || n.syncing) && <Progress t={t} value={null} />}
         {!!n.status && <Text style={[styles.help, { color: n.status.startsWith('Notion:') ? t.error : t.sub }]}>{n.status}</Text>}
         {n.connected && (
           <View style={[styles.card, { backgroundColor: t.card, borderColor: t.border }]}>
-            <Text style={{ color: t.text, fontWeight: '600' }}>✓ Connected to {n.title || 'your database'}</Text>
-            {!!n.categoryColumn && <Text style={[styles.help, { color: t.sub }]}>Category on the stick comes from: {n.categoryColumn}</Text>}
-            {!!n.projectColumn && <Text style={[styles.help, { color: t.sub }]}>Projects come from: {n.projectColumn}</Text>}
-            <Text style={[styles.help, { color: t.sub }]}>Columns: {n.summary}</Text>
+            <Text style={{ color: t.text, fontWeight: '600' }}>✓ Connected</Text>
+            {n.report.map((line, i) => (
+              <Text key={i} style={[styles.help, { color: t.sub }]}>
+                {line}
+              </Text>
+            ))}
+            <Text style={[styles.help, { color: t.sub }]}>
+              {n.unsynced > 0 ? `${n.unsynced} change(s) waiting` : 'Up to date'}
+              {n.lastSync ? `  ·  last sync ${new Date(n.lastSync).toLocaleString()}` : ''}
+            </Text>
           </View>
-        )}
-        {!n.connected && (
-          <Text style={[styles.help, { color: t.sub }]}>
-            How to: 1) At {link('notion.so/profile/integrations', 'https://www.notion.so/profile/integrations')} create an internal integration
-            and copy its token. 2) Open your notes database in Notion, ••• → Connections → add the integration (also add it to your Projects
-            database if notes link to projects). 3) Paste the token and the database link here and tap Connect.
-          </Text>
-        )}
-
-        {!n.connected && (
-          <>
-            <Text style={[styles.label, { color: t.sub }]}>Categories without Notion (comma separated)</Text>
-            <TextInput
-              style={input}
-              value={cats}
-              onChangeText={setCats}
-              onEndEditing={() => PocketPilot.setCategories(cats)}
-              onSubmitEditing={() => PocketPilot.setCategories(cats)}
-              placeholderTextColor={t.sub}
-            />
-          </>
         )}
 
         {/* ---------------------------------------------------------- speech */}
-        <SectionTitle t={t}>Speech recognition (on this phone)</SectionTitle>
-        {s.models.map(m => {
+        <SectionTitle t={t}>Speech recognition</SectionTitle>
+        {[...s.models].sort((a, b) => a.language.localeCompare(b.language)).map(m => {
           const sel = tr.modelId === m.id;
           return (
             <Pressable
@@ -167,6 +192,7 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               </View>
               <View style={styles.flex}>
                 <Text style={{ color: t.text, fontSize: 15 }}>
+                  {m.language === 'ne' ? 'Nepali: ' : 'English: '}
                   {m.label}
                   {m.installed ? '  ·  downloaded' : ''}
                 </Text>
@@ -191,10 +217,9 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
           <Text style={{ color: t.sub, fontSize: 13 }}>{s.link.deviceId ?? 'Not paired yet'}</Text>
         </Pressable>
         <Pressable onPress={() => PocketPilot.requestIgnoreBatteryOptimizations()} style={styles.listRow}>
-          <Text style={{ color: t.text, fontSize: 15 }}>Allow running in the background</Text>
-          <Text style={{ color: t.sub, fontSize: 13 }}>Needed to receive notes while the app is closed.</Text>
+          <Text style={{ color: t.text, fontSize: 15 }}>Run in the background</Text>
         </Pressable>
-        <Text style={[styles.version, { color: t.sub }]}>Pocket Pilot 0.1.0</Text>
+        <Text style={[styles.version, { color: t.sub }]}>Pocket Pilot 0.2.0</Text>
       </ScrollView>
     </View>
   );
@@ -212,6 +237,9 @@ const styles = StyleSheet.create({
   help: { marginTop: 6, fontSize: 13, lineHeight: 18 },
   card: { marginTop: 10, padding: 12, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
   label: { marginTop: 16, marginBottom: 6, fontSize: 13 },
+  multi: { minHeight: 90, textAlignVertical: 'top' },
+  mono: { fontFamily: 'monospace', fontSize: 12 },
+  box: { width: 20, height: 20, borderRadius: 4, borderWidth: 2, marginRight: 12 },
   radioRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginRight: 14 },
   radioDot: { width: 10, height: 10, borderRadius: 5 },

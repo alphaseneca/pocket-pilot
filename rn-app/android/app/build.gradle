@@ -82,8 +82,8 @@ android {
         applicationId "com.pocketpilot.app"
         minSdkVersion 26
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "0.1.0"
+        versionCode 3
+        versionName "0.2.0"
     }
     signingConfigs {
         debug {
@@ -140,6 +140,8 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Claude API (official Anthropic SDK)
     implementation("com.anthropic:anthropic-java:3.8.0")
+    // HTTP for Notion (PATCH isn't supported by HttpURLConnection)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // JVM unit tests (src/test): real org.json instead of Android's stubs
     testImplementation("junit:junit:4.13.2")

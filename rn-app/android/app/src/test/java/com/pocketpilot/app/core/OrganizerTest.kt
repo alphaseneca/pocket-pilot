@@ -1,5 +1,6 @@
 package com.pocketpilot.app.core
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,90 +9,98 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OrganizerTest {
-    private val schema = NotionSchema(
-        "ds", "Second brain",
-        listOf(
-            NotionProp("Name", "title", "", id = "title"),
-            NotionProp("Kind", "select", "What the note is", listOf("Idea", "Bug", "Errand"), listOf("New things", "", "Out of the house"), id = "k"),
-            NotionProp("Priority", "select", "", listOf("Urgent", "Normal", "Someday"), id = "p"),
-            NotionProp("Labels", "multi_select", "", listOf("home", "work"), id = "l"),
-            NotionProp("Project", "relation", "", listOf("Website", "Garden"), relationIds = mapOf("Website" to "w", "Garden" to "g"), relationTarget = "Projects", id = "r"),
-            NotionProp("Due", "date", "", id = "d"),
-        ),
-        0,
-        examples = listOf("\"Order seeds\" | Kind: Errand | Project: Garden"),
-    )
+    private val health = Item("a1", Kind.AREA, "Health", description = "Stay fit")
+    private val fitGoal = Item("g1", Kind.GOAL, "Run a half marathon", areaId = "a1", deadline = "2027-04-01")
+    private val website = Item("p1", Kind.PROJECT, "Website relaunch", areaId = "a2", description = "New site live", deadline = "2027-01-31")
+    private val work = Item("a2", Kind.AREA, "Work")
+    private val recipes = Item("r1", Kind.RESOURCE, "Recipes")
+    private val cat = Catalog(listOf(health, work), listOf(fitGoal), listOf(website), listOf(recipes), listOf("n1" to "Demos sell [Project: Website relaunch]"))
 
     @Suppress("UNCHECKED_CAST")
-    private fun propsOf(s: Map<String, Any>) = s["properties"] as Map<String, Map<String, Any>>
+    private fun props(s: Map<String, Any>) = s["properties"] as Map<String, Map<String, Any>>
 
-    @Test fun `without Notion the AI picks from the app categories and invents no tags`() {
-        val (s, keys) = Organizer(Providers.CLAUDE, "k", defaultCategories, null).buildSchema()
-        val props = propsOf(s)
-        assertEquals(defaultCategories, props.getValue("category")["enum"])
-        assertFalse("free-form tags must not be generated", props.containsKey("tags"))
-        assertTrue(keys.isEmpty())
-        assertEquals(props.keys.toList(), s["required"])
+    @Test fun `places, tasks and links are limited to what exists`() {
+        val s = Organizer(Providers.CLAUDE, "k").buildSchema(cat)
+        val p = props(s)
+        assertEquals(listOf("Project: Website relaunch", "Area: Health", "Area: Work", "Resource: Recipes", "Inbox"), p.getValue("place")["enum"])
+        assertEquals(NoteKind.ALL, p.getValue("kind")["enum"])
+        @Suppress("UNCHECKED_CAST")
+        assertEquals(listOf("n1"), (p.getValue("related")["items"] as Map<String, Any>)["enum"])
+        assertEquals(p.keys.toList(), s["required"])
         assertEquals(false, s["additionalProperties"])
+        assertFalse("no free-form tags", p.containsKey("tags"))
+        assertFalse("no priority", p.containsKey("priority"))
     }
 
-    @Test fun `with Notion every column becomes a field limited to its options`() {
-        val (s, keys) = Organizer(Providers.GEMINI, "k", defaultCategories, schema).buildSchema()
-        val props = propsOf(s)
-        assertEquals(schema.props.size, keys.size)
-        val kindKey = keys.entries.first { it.value.name == "Kind" }.key
-        @Suppress("UNCHECKED_CAST")
-        val anyOf = props.getValue(kindKey)["anyOf"] as List<Map<String, Any>>
-        assertEquals(listOf("Idea", "Bug", "Errand"), anyOf[0]["enum"])
-        val desc = props.getValue(kindKey)["description"] as String
-        assertTrue(desc.contains("Idea = New things") && desc.contains("What the note is"))
-        val labelsKey = keys.entries.first { it.value.name == "Labels" }.key
-        @Suppress("UNCHECKED_CAST")
-        assertEquals(listOf("home", "work"), (props.getValue(labelsKey)["items"] as Map<String, Any>)["enum"])
-        assertFalse(props.containsKey("category"))
-        assertTrue(props.containsKey("action_items") && props.containsKey("clean_text"))
+    @Test fun `an empty brain can only file into the Inbox`() {
+        val p = props(Organizer(Providers.GEMINI, "k").buildSchema(Catalog(emptyList(), emptyList(), emptyList(), emptyList())))
+        assertEquals(listOf("Inbox"), p.getValue("place")["enum"])
     }
 
-    @Test fun `prompt explains intent, project separation and the user's filing habits`() {
-        val p = Organizer(Providers.CLAUDE, "k", defaultCategories, schema).systemPrompt()
-        assertTrue(p.contains("Second brain"))
-        assertTrue(p.contains("never invent new categories, tags or projects"))
-        assertTrue(p.contains("Order seeds"))
-        assertTrue(p.contains("intent"))
+    @Test fun `prompt teaches PARA, GTD, Nepali and lists the brain`() {
+        val prompt = Organizer(Providers.CLAUDE, "k", AiInstructions(houseRules = "Invoices go to Area: Work")).systemPrompt(cat)
+        assertTrue(prompt.contains("Project: a short-term effort"))
+        assertTrue(prompt.contains("waiting_for"))
+        assertTrue(prompt.contains("Romanized Nepali"))
+        assertTrue(prompt.contains("Project: Website relaunch (outcome: New site live; deadline 2027-01-31; in area Work)"))
+        assertTrue(prompt.contains("Run a half marathon (target 2027-04-01; in area Health)"))
+        assertTrue(prompt.contains("Invoices go to Area: Work"))
+        assertTrue(prompt.contains("in English"))
+        assertTrue(prompt.contains("n1: Demos sell"))
     }
 
-    @Test fun `answers map back to Notion columns and app fields`() {
-        val organizer = Organizer(Providers.CLAUDE, "k", defaultCategories, schema)
-        val (_, keys) = organizer.buildSchema()
-        fun key(name: String) = keys.entries.first { it.value.name == name }.key
-        val answer = JSONObject()
-            .put(key("Name"), "Fix checkout button")
-            .put(key("Kind"), "Bug")
-            .put(key("Priority"), "Urgent")
-            .put(key("Labels"), org.json.JSONArray(listOf("work")))
-            .put(key("Project"), org.json.JSONArray(listOf("Website")))
-            .put(key("Due"), JSONObject.NULL)
-            .put("action_items", org.json.JSONArray(listOf("Check Stripe logs")))
-            .put("clean_text", "The checkout button is broken on mobile.")
-        val o = organizer.toOrganized(answer, keys)
-        assertEquals("Fix checkout button", o.title)
-        assertEquals("Bug", o.category)
-        assertEquals("Website", o.project)
-        assertEquals("high", o.priority)
-        assertEquals(listOf("work"), o.tags)
-        assertNull(o.due)
-        assertEquals(listOf("Check Stripe logs"), o.actionItems)
-        val v = o.notionValues!!
-        assertEquals("Bug", v["Kind"])
-        assertEquals(listOf("Website"), v["Project"])
-        assertNull(v["Due"])
+    @Test fun `custom instructions replace the built-in ones but keep the brain and language`() {
+        val o = Organizer(Providers.CLAUDE, "k", AiInstructions(custom = "Only use Areas.", useCustom = true), OutputLanguage.NEPALI)
+        val prompt = o.systemPrompt(cat)
+        assertTrue(prompt.startsWith("Only use Areas."))
+        assertFalse(prompt.contains("Project: a short-term effort"))
+        assertTrue(prompt.contains("Nepali (Devanagari)"))
+        assertTrue(prompt.contains("Resource: Recipes"))
     }
 
-    @Test fun `offline notes keep the transcript and land in Inbox`() {
-        val o = Organizer.offline("remember to buy milk and eggs on the way home tonight please")
-        assertEquals("Inbox", o.category)
-        assertEquals("remember to buy milk and eggs on...", o.title)
-        val n = Organizer.offlineForNotion("hello there", schema)
-        assertEquals(mapOf("Name" to "hello there"), n.notionValues)
+    private fun answer(place: String, confident: Boolean) = JSONObject()
+        .put("language", "ne").put("title", "Launch with a short demo").put("kind", "idea")
+        .put("summary", "S").put("key_points", JSONArray().put("k"))
+        .put("body", "**डेमो** छोटो").put("translation_en", "Short demo")
+        .put("place", place).put("confident", confident).put("reason", "About the site")
+        .put("tasks", JSONArray()
+            .put(JSONObject().put("title", "Record demo").put("status", "next_action").put("due", "2027-01-10").put("waiting_on", "x").put("place", JSONObject.NULL))
+            .put(JSONObject().put("title", "Get logo").put("status", "waiting_for").put("due", "soon").put("waiting_on", "Ram").put("place", "Area: Work"))
+            .put(JSONObject().put("title", "Learn guitar").put("status", "someday").put("due", JSONObject.NULL).put("waiting_on", JSONObject.NULL).put("place", "Project: Made up")))
+        .put("related", JSONArray().put("n1").put("n999"))
+        .put("suggested_new_project", "Website relaunch")
+
+    @Test fun `a confident answer is filed with GTD tasks`() {
+        val o = Organizer(Providers.CLAUDE, "k").parse(answer("Project: Website relaunch", true), cat, "raw")
+        assertEquals("Project: Website relaunch", o.placeLabel)
+        assertTrue(o.confident)
+        assertEquals("Idea", o.kind)
+        assertEquals("Short demo", o.translation)
+        assertEquals(listOf(TaskStatus.NEXT, TaskStatus.WAITING, TaskStatus.SOMEDAY), o.tasks.map { it.status })
+        assertEquals("2027-01-10", o.tasks[0].due)
+        assertNull("waiting_on only for waiting tasks", o.tasks[0].waitingOn)
+        assertNull("not a date", o.tasks[1].due)
+        assertEquals("Ram", o.tasks[1].waitingOn)
+        assertEquals("Area: Work", o.tasks[1].placeLabel)
+        assertNull("unknown place dropped", o.tasks[2].placeLabel)
+        assertEquals(listOf("n1"), o.relatedIds)
+        assertNull("existing project is not suggested again", o.suggestedProject)
+    }
+
+    @Test fun `a guess waits in the Inbox with a suggestion`() {
+        val o = Organizer(Providers.CLAUDE, "k").parse(answer("Area: Health", false), cat, "raw")
+        assertNull(o.placeLabel)
+        assertEquals("Area: Health", o.suggestedPlace)
+        assertFalse(o.confident)
+    }
+
+    @Test fun `places that don't exist never get used`() {
+        val o = Organizer(Providers.CLAUDE, "k").parse(answer("Project: Invented", true), cat, "raw words here")
+        assertNull(o.placeLabel)
+        assertNull(o.suggestedPlace)
+        assertFalse(o.confident)
+        val empty = Organizer(Providers.CLAUDE, "k").parse(JSONObject(), cat, "raw words here")
+        assertEquals("raw words here", empty.title)
+        assertEquals("raw words here", empty.body)
     }
 }

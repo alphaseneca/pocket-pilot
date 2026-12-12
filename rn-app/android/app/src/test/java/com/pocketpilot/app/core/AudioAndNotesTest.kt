@@ -54,20 +54,39 @@ class AudioAndNotesTest {
         for (i in samples.indices) assertEquals(samples[i], back[i], 1e-3f)
     }
 
-    @Test fun `notes are saved and loaded with Notion fields`() {
+    @Test fun `notes are saved and loaded with their place, summary and Notion page`() {
         val dir = tmp.newFolder()
         val store = NotesStore(dir)
         store.add(
-            Note(id = "1", createdAt = 5, stickClipId = 77, transcript = "hi", title = "Hi", category = "Bug",
-                project = "Website", notionUrl = "https://notion.so/x", notionValues = "{\"Kind\":\"Bug\"}", stage = Stage.READY),
+            Note(
+                id = "1", createdAt = 5, stickClipId = 77, transcript = "म भोलि", title = "Call the bank tomorrow",
+                kind = "Action", summary = "s", keyPoints = listOf("a"), body = "**b**", translation = "I tomorrow",
+                language = "ne", placeId = "p1", placedBy = "ai", relatedIds = listOf("9"),
+                notionPageId = "page", notionUrl = "https://notion.so/x", stage = Stage.READY,
+            ),
         )
         val again = NotesStore(dir)
         val n = again.find("1")!!
-        assertEquals("Website", n.project)
-        assertEquals("https://notion.so/x", n.notionUrl)
-        assertEquals("{\"Kind\":\"Bug\"}", n.notionValues)
+        assertEquals("p1", n.placeId)
+        assertEquals("I tomorrow", n.translation)
+        assertEquals(listOf("9"), n.relatedIds)
+        assertEquals("page", n.notionPageId)
         assertTrue(again.hasStickClip(77))
         again.remove(n)
         assertEquals(null, NotesStore(dir).find("1"))
+    }
+
+    @Test fun `notes saved by 0_1 are read without their tags and categories`() {
+        val old = org.json.JSONObject(
+            """{"id":"1","createdAt":5,"transcript":"Clean.\n\n--- original ---\nuh clean","title":"T","category":"Fix",
+               "priority":"high","tags":["x"],"done":true,"stage":"syncing","project":"Website"}""",
+        )
+        val n = Note.fromJson(old)
+        assertEquals("Clean.", n.body)
+        assertEquals("uh clean", n.transcript)
+        assertTrue(n.archived)
+        assertEquals(Stage.READY, n.stage)
+        assertEquals("Project: Website", n.suggestedPlace)
+        assertTrue(n.inInbox)
     }
 }

@@ -3,8 +3,20 @@ import { useEffect, useState } from 'react';
 import { DeviceEventEmitter, NativeModules } from 'react-native';
 
 export type LinkState = 'off' | 'searching' | 'waiting' | 'connected';
-export type Stage = 'transcribing' | 'organizing' | 'syncing' | 'ready' | 'failed';
+export type Stage = 'transcribing' | 'organizing' | 'ready' | 'failed';
 export type Provider = 'claude' | 'gemini';
+export type OutputLanguage = 'en' | 'ne' | 'same';
+export type ItemKind = 'area' | 'goal' | 'project' | 'resource';
+
+export const NOTE_KINDS = ['Idea', 'Action', 'Reference', 'Journal', 'Meeting', 'Question'];
+export const TASK_STATUSES = ['Inbox', 'Next action', 'Waiting for', 'Someday/Maybe', 'Done'];
+export const ITEM_STATUSES: Record<ItemKind, string[]> = {
+  area: ['Active', 'Archived'],
+  resource: ['Active', 'Archived'],
+  goal: ['Active', 'Achieved', 'Dropped'],
+  project: ['Active', 'On hold', 'Done', 'Archived'],
+};
+export const KIND_LABEL: Record<ItemKind, string> = { area: 'Area', goal: 'Goal', project: 'Project', resource: 'Resource' };
 
 export interface Note {
   id: string;
@@ -14,23 +26,77 @@ export interface Note {
   audioPath: string | null;
   transcript: string;
   title: string;
-  category: string;
-  priority: 'high' | 'medium' | 'low';
-  tags: string[];
-  actionItems: string[];
-  due: string | null;
-  done: boolean;
+  kind: string | null;
+  summary: string;
+  keyPoints: string[];
+  body: string;
+  translation: string | null;
+  language: 'en' | 'ne' | 'mixed' | null;
+  placeId: string | null;
+  placedBy: 'ai' | 'you' | null;
+  reason: string | null;
+  suggestedPlace: string | null;
+  suggestedProject: string | null;
+  relatedIds: string[];
+  archived: boolean;
   stage: Stage;
   error: string | null;
-  project: string | null;
+  notionPageId: string | null;
   notionUrl: string | null;
+  dirty: boolean;
+  promptVersion: number | null;
+}
+
+/** An Area, Goal, Project or Resource. */
+export interface Item {
+  id: string;
+  kind: ItemKind;
+  name: string;
+  status: string;
+  areaId: string | null;
+  goalId: string | null;
+  description: string;
+  deadline: string | null;
+  notionId: string | null;
+  dirty: boolean;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  status: string;
+  due: string | null;
+  waitingOn: string | null;
+  projectId: string | null;
+  areaId: string | null;
+  noteId: string | null;
+  notionId: string | null;
+  dirty: boolean;
+  createdAt: number;
 }
 
 export interface SpeechModelInfo {
   id: string;
   label: string;
   description: string;
+  language: string;
   installed: boolean;
+}
+
+export interface LogEntry {
+  id: string;
+  at: number;
+  step: string;
+  noteId: string | null;
+  ok: boolean;
+  message: string;
+  hasDetail?: boolean;
+  detail?: Record<string, unknown>;
+}
+
+export interface Comparison {
+  old: { title: string; kind: string | null; place: string; reason: string | null; tasks: string[] };
+  new: { title: string; kind: string; place: string; reason: string; tasks: string[] };
 }
 
 export interface AppState {
@@ -55,18 +121,22 @@ export interface AppState {
   apiKey: string;
   geminiKey: string;
   provider: Provider;
-  categories: string[];
+  outputLanguage: OutputLanguage;
+  online: boolean;
+  phone: { recording: boolean; startedAt: number };
+  instructions: { houseRules: string; custom: string; useCustom: boolean; version: number; builtIn: string };
   notion: {
     token: string;
-    db: string;
+    root: string;
     connected: boolean;
     busy: boolean;
+    syncing: boolean;
     status: string | null;
-    title: string | null;
-    summary: string | null;
-    categoryColumn: string | null;
-    projectColumn: string | null;
+    report: string[];
+    lastSync: number | null;
+    unsynced: number;
   };
+  brain: { items: Item[]; tasks: Task[] };
   notes: Note[];
 }
 
@@ -75,25 +145,42 @@ interface PocketPilotNative {
   startLink(): void;
   repair(): void;
   setApiKey(key: string): void;
-  setCategories(csv: string): void;
   setGeminiKey(key: string): void;
   setProvider(p: Provider): void;
-  connectNotion(token: string, db: string): void;
+  setOutputLanguage(l: OutputLanguage): void;
+  setInstructions(houseRules: string, custom: string, useCustom: boolean): void;
+  resetInstructions(): void;
+  connectNotion(token: string, root: string): void;
   disconnectNotion(): void;
-  refreshNotion(): void;
+  startRecording(): void;
+  stopRecording(): void;
+  discardRecording(): void;
+  syncNow(): void;
   setSpeechModel(id: string): void;
   downloadModel(): void;
   retry(id: string): void;
   deleteNote(id: string): void;
-  updateNote(id: string, json: string): void;
+  moveNote(id: string, placeId: string | null): void;
+  acceptSuggestion(id: string): void;
+  createSuggestedProject(id: string): void;
+  archiveNote(id: string, archived: boolean): void;
+  renameNote(id: string, title: string): void;
+  setTaskStatus(id: string, status: string): void;
+  saveItem(json: string): Promise<string>;
+  getLogs(noteId: string | null): Promise<string>;
+  getLogEntry(id: string): Promise<string>;
+  rerun(noteId: string): Promise<string>;
+  applyRerun(noteId: string): void;
+  discardRerun(noteId: string): void;
+  exportLog(): Promise<string>;
   isIgnoringBatteryOptimizations(): Promise<boolean>;
   requestIgnoreBatteryOptimizations(): void;
 }
 
 export const PocketPilot: PocketPilotNative = NativeModules.PocketPilot;
 
-export function updateNote(id: string, fields: Partial<Pick<Note, 'done' | 'category' | 'priority'>>) {
-  PocketPilot.updateNote(id, JSON.stringify(fields));
+export function saveItem(item: Partial<Item> & { kind: ItemKind; name: string }): Promise<string> {
+  return PocketPilot.saveItem(JSON.stringify(item));
 }
 
 /** Live app state, pushed from the native side whenever something changes. */

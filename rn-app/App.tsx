@@ -1,6 +1,7 @@
 /**
  * Pocket Pilot: hold the stick's button, talk, and the note shows up here,
- * transcribed on this phone and (optionally) sorted by Claude.
+ * transcribed on this phone and filed into a PARA second brain by Claude or
+ * Gemini (mirrored to Notion when connected).
  *
  * The UI is React Native; Bluetooth, transcription and sorting run in the
  * native Engine (android/app/src/main/java/.../core) so they keep working in
@@ -19,13 +20,22 @@ import {
   useColorScheme,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BrainScreen } from './src/BrainScreen';
 import { HomeScreen } from './src/HomeScreen';
+import { LogScreen } from './src/LogScreen';
 import { PocketPilot, useAppState } from './src/native';
 import { NoteScreen } from './src/NoteScreen';
+import { ReviewScreen } from './src/ReviewScreen';
 import { SettingsScreen } from './src/SettingsScreen';
 import { useTheme } from './src/theme';
 
-type Route = { name: 'home' } | { name: 'note'; id: string } | { name: 'settings' };
+type Route =
+  | { name: 'home' }
+  | { name: 'note'; id: string }
+  | { name: 'settings' }
+  | { name: 'brain' }
+  | { name: 'review' }
+  | { name: 'log'; noteId: string | null };
 
 async function askPermissions() {
   if (Platform.OS !== 'android') return;
@@ -53,8 +63,12 @@ function Main() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const s = useAppState();
-  const [route, setRoute] = useState<Route>({ name: 'home' });
-  const goHome = useCallback(() => setRoute({ name: 'home' }), []);
+  // A small back stack, so Back returns to where you came from (e.g. note -> log -> note).
+  const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
+  const [filterKey, setFilterKey] = useState('all');
+  const route = stack[stack.length - 1];
+  const go = useCallback((r: Route) => setStack(st => [...st, r]), []);
+  const back = useCallback(() => setStack(st => (st.length > 1 ? st.slice(0, -1) : st)), []);
 
   useEffect(() => {
     askPermissions();
@@ -62,31 +76,68 @@ function Main() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (route.name !== 'home') {
-        goHome();
+      if (stack.length > 1) {
+        back();
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [route, goHome]);
+  }, [stack, back]);
+
+  const openNote = (id: string) => go({ name: 'note', id });
+  const home = (
+    <HomeScreen
+      t={t}
+      s={s!}
+      filterKey={filterKey}
+      setFilterKey={setFilterKey}
+      onOpen={openNote}
+      onSettings={() => go({ name: 'settings' })}
+      onBrain={() => go({ name: 'brain' })}
+      onReview={() => go({ name: 'review' })}
+      onLog={() => go({ name: 'log', noteId: null })}
+    />
+  );
 
   let body: React.ReactNode;
   if (!s) {
     body = <ActivityIndicator style={styles.flex} color={t.primary} />;
   } else if (route.name === 'settings') {
-    body = <SettingsScreen t={t} s={s} onBack={goHome} />;
+    body = <SettingsScreen t={t} s={s} onBack={back} />;
+  } else if (route.name === 'brain') {
+    body = (
+      <BrainScreen
+        t={t}
+        s={s}
+        onBack={back}
+        onOpenPlace={id => {
+          setFilterKey(`place:${id}`);
+          setStack([{ name: 'home' }]);
+        }}
+      />
+    );
+  } else if (route.name === 'review') {
+    body = <ReviewScreen t={t} s={s} onBack={back} onOpen={openNote} />;
+  } else if (route.name === 'log') {
+    body = <LogScreen t={t} s={s} noteId={route.noteId} onBack={back} onOpenNote={openNote} />;
   } else if (route.name === 'note') {
     const note = s.notes.find(n => n.id === route.id);
     body = note ? (
-      <NoteScreen t={t} s={s} note={note} onBack={goHome} />
+      <NoteScreen
+        key={note.id}
+        t={t}
+        s={s}
+        note={note}
+        onBack={back}
+        onOpenNote={openNote}
+        onLog={id => go({ name: 'log', noteId: id })}
+      />
     ) : (
-      <HomeScreen t={t} s={s} onOpen={id => setRoute({ name: 'note', id })} onSettings={() => setRoute({ name: 'settings' })} />
+      home
     );
   } else {
-    body = (
-      <HomeScreen t={t} s={s} onOpen={id => setRoute({ name: 'note', id })} onSettings={() => setRoute({ name: 'settings' })} />
-    );
+    body = home;
   }
 
   return (

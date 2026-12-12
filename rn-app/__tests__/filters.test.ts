@@ -1,5 +1,5 @@
-import { ago, buildFilters, countLabel, filterNotes, when } from '../src/filters';
-import type { Note } from '../src/native';
+import { ago, boldRuns, buildFilters, countLabel, filterNotes, inboxForReview, placeLabel, when } from '../src/filters';
+import type { Item, Note } from '../src/native';
 
 function note(p: Partial<Note>): Note {
   return {
@@ -10,70 +10,101 @@ function note(p: Partial<Note>): Note {
     audioPath: null,
     transcript: '',
     title: 't',
-    category: 'Inbox',
-    priority: 'medium',
-    tags: [],
-    actionItems: [],
-    due: null,
-    done: false,
+    kind: 'Idea',
+    summary: '',
+    keyPoints: [],
+    body: '',
+    translation: null,
+    language: 'en',
+    placeId: null,
+    placedBy: null,
+    reason: null,
+    suggestedPlace: null,
+    suggestedProject: null,
+    relatedIds: [],
+    archived: false,
     stage: 'ready',
     error: null,
-    project: null,
+    notionPageId: null,
     notionUrl: null,
+    dirty: false,
+    promptVersion: null,
     ...p,
   };
 }
 
-describe('buildFilters', () => {
-  it('uses the database categories, then any category a note already has', () => {
-    const f = buildFilters(['Idea', 'Bug'], [note({ category: 'Bug' }), note({ category: 'Errand' })]);
-    expect(f.main.map(x => x.label)).toEqual(['Open', 'Idea', 'Bug', 'Errand', 'Done', 'All']);
-  });
+function item(id: string, kind: Item['kind'], name: string): Item {
+  return { id, kind, name, status: 'Active', areaId: null, goalId: null, description: '', deadline: null, notionId: null, dirty: false };
+}
 
-  it('only lists projects that notes are filed under, sorted', () => {
-    const f = buildFilters([], [note({ project: 'Website' }), note({ project: 'Garden' }), note({ project: 'Website' }), note({})]);
-    expect(f.projects.map(x => x.label)).toEqual(['Garden', 'Website']);
+const items = [item('p1', 'project', 'Website'), item('a1', 'area', 'Health'), item('r1', 'resource', 'Recipes'), item('p2', 'project', 'Unused')];
+
+describe('buildFilters', () => {
+  it('lists Inbox, All, then places with notes in PARA order, then Archived', () => {
+    const f = buildFilters(items, [note({ placeId: 'r1' }), note({ placeId: 'a1' }), note({ placeId: 'p1' }), note({ placeId: 'p2', archived: true })]);
+    expect(f.map(x => x.label)).toEqual(['Inbox', 'All', 'Website', 'Health', 'Recipes', 'Archived']);
   });
 });
 
 describe('filterNotes', () => {
-  const notes = [
-    note({ id: 'a', category: 'Bug', project: 'Website', priority: 'low', createdAt: 5 }),
-    note({ id: 'b', category: 'Bug', project: 'Website', priority: 'high', createdAt: 1 }),
-    note({ id: 'c', category: 'Idea', project: 'Garden', createdAt: 9 }),
-    note({ id: 'd', category: 'Bug', project: 'Website', done: true }),
-  ];
-  const { main, projects } = buildFilters(['Bug', 'Idea'], notes);
-  const byKey = (k: string) => [...main, ...projects].find(f => f.key === k)!;
-
-  it('open notes are sorted by priority, then newest', () => {
-    expect(filterNotes(byKey('open'), notes).map(n => n.id)).toEqual(['b', 'c', 'a']);
+  const inbox = note({ id: 'i', createdAt: 1 });
+  const filed = note({ id: 'f', placeId: 'p1', createdAt: 3 });
+  const old = note({ id: 'o', placeId: 'p1', archived: true, createdAt: 2 });
+  const notes = [inbox, filed, old];
+  const f = buildFilters(items, notes);
+  it('keeps the archive apart', () => {
+    expect(filterNotes(f[1], notes).map(n => n.id)).toEqual(['f', 'i']);
+    expect(filterNotes(f.find(x => x.kind === 'archived')!, notes).map(n => n.id)).toEqual(['o']);
+    expect(filterNotes(f.find(x => x.value === 'p1')!, notes).map(n => n.id)).toEqual(['f']);
   });
-
-  it('separates by category and by project, hiding done notes', () => {
-    expect(filterNotes(byKey('cat:Bug'), notes).map(n => n.id)).toEqual(['b', 'a']);
-    expect(filterNotes(byKey('proj:Garden'), notes).map(n => n.id)).toEqual(['c']);
-    expect(filterNotes(byKey('done'), notes).map(n => n.id)).toEqual(['d']);
-    expect(filterNotes(byKey('all'), notes)).toHaveLength(4);
+  it('counts the inbox', () => {
+    expect(countLabel(f[0], notes)).toBe('  1');
+    expect(countLabel(f[1], notes)).toBe('');
   });
+});
 
-  it('counts open notes per chip', () => {
-    expect(countLabel(byKey('proj:Website'), notes)).toBe('  2');
-    expect(countLabel(byKey('all'), notes)).toBe('');
+describe('inboxForReview', () => {
+  it('only shows sorted notes waiting for a place', () => {
+    const list = inboxForReview([
+      note({ id: 'a' }),
+      note({ id: 'b', stage: 'organizing' }),
+      note({ id: 'c', placeId: 'p1' }),
+      note({ id: 'd', archived: true }),
+    ]);
+    expect(list.map(n => n.id)).toEqual(['a']);
+  });
+});
+
+describe('placeLabel', () => {
+  it('names the place or says Inbox', () => {
+    expect(placeLabel(note({ placeId: 'p1' }), items)).toBe('Project: Website');
+    expect(placeLabel(note({ placeId: 'gone' }), items)).toBe('Inbox');
+  });
+});
+
+describe('boldRuns', () => {
+  it('splits **bold** text', () => {
+    expect(boldRuns('a **b** c')).toEqual([
+      { text: 'a ', bold: false },
+      { text: 'b', bold: true },
+      { text: ' c', bold: false },
+    ]);
+    expect(boldRuns('a **b')).toEqual([
+      { text: 'a ', bold: false },
+      { text: '**b', bold: false },
+    ]);
   });
 });
 
 describe('time helpers', () => {
-  it('prefers the time spoken on the stick', () => {
-    expect(when(note({ createdAt: 10, recordedAt: 3 }))).toBe(3);
-    expect(when(note({ createdAt: 10 }))).toBe(10);
+  it('prefers the recording time', () => {
+    expect(when(note({ recordedAt: 5, createdAt: 9 }))).toBe(5);
   });
-
-  it('formats relative times', () => {
-    const now = 10 * 86400000;
-    expect(ago(now - 10000, now)).toBe('just now');
-    expect(ago(now - 5 * 60000, now)).toBe('5 min ago');
-    expect(ago(now - 3 * 3600000, now)).toBe('3 h ago');
-    expect(ago(now - 2 * 86400000, now)).toBe('2 d ago');
+  it('formats ages', () => {
+    const now = 1_000_000_000;
+    expect(ago(now - 10_000, now)).toBe('just now');
+    expect(ago(now - 5 * 60_000, now)).toBe('5 min ago');
+    expect(ago(now - 3 * 3600_000, now)).toBe('3 h ago');
+    expect(ago(now - 2 * 86400_000, now)).toBe('2 d ago');
   });
 });

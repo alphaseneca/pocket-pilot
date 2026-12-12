@@ -1,8 +1,11 @@
-// Turns a raw transcript into a tidy, filed note using Claude or Gemini.
+// Turns a raw transcript into a note filed in the second brain, using Claude or Gemini.
 //
-// With a Notion database connected, the AI fills in *that database's* columns
-// and may only choose options that already exist there (categories, status,
-// tags, linked projects...). Without Notion it uses the app's own categories.
+// Method: PARA (Tiago Forte) decides where a note lives - a Project it moves
+// forward, else the Area of responsibility it belongs to, else a Resource
+// (topic of interest), else the Inbox. GTD decides what is actionable (next
+// action / waiting for / someday). Notes state their point in the title
+// (Zettelkasten / evergreen) and get distilled (progressive summarization).
+// The AI may only choose places, notes and statuses that already exist.
 // Only the transcript text is sent (never audio).
 package com.pocketpilot.app.core
 
@@ -20,21 +23,6 @@ import java.time.Duration
 import java.util.Date
 import java.util.Locale
 
-class Organized(
-    val title: String,
-    val category: String,
-    val priority: String,
-    val tags: List<String>,
-    val actionItems: List<String>,
-    val cleanText: String,
-    val due: String?,
-    val project: String? = null,
-    /** Notion column name -> value, ready for [Notion.createPage]. */
-    val notionValues: Map<String, Any?>? = null,
-)
-
-val defaultCategories = listOf("Idea", "To-do", "Fix", "Reminder", "Journal", "Other")
-
 object Providers {
     const val CLAUDE = "claude"
     const val GEMINI = "gemini"
@@ -42,189 +30,292 @@ object Providers {
     const val GEMINI_MODEL = "gemini-3.5-flash-lite"
 }
 
+/** What the AI knows about the user's second brain when filing a note. */
+class Catalog(
+    val areas: List<Item>,
+    val goals: List<Item>,
+    val projects: List<Item>,
+    val resources: List<Item>,
+    /** Recent notes it may link to: note id -> one-line description. */
+    val recent: List<Pair<String, String>> = emptyList(),
+) {
+    val places: List<Item> get() = projects + areas + resources
+
+    fun place(label: String?): Item? = label?.let { l -> places.firstOrNull { it.label.equals(l, ignoreCase = true) } }
+
+    companion object {
+        fun of(brain: Brain, recent: List<Pair<String, String>> = emptyList()) = Catalog(
+            brain.active(Kind.AREA), brain.active(Kind.GOAL), brain.active(Kind.PROJECT), brain.active(Kind.RESOURCE), recent,
+        )
+    }
+}
+
+/** The user's own instructions for the AI. */
+class AiInstructions(
+    /** Extra rules added to the built-in instructions. */
+    val houseRules: String = "",
+    /** Replaces the built-in instructions when [useCustom] is on. */
+    val custom: String = "",
+    val useCustom: Boolean = false,
+    /** Goes up by one every time the user saves; recorded in the log. */
+    val version: Int = 1,
+)
+
+class PlannedTask(
+    val title: String,
+    val status: String,
+    val due: String?,
+    val waitingOn: String?,
+    /** "Project: X" or "Area: Y"; null = same place as the note. */
+    val placeLabel: String?,
+)
+
+class Organized(
+    val language: String,
+    val title: String,
+    val kind: String,
+    val summary: String,
+    val keyPoints: List<String>,
+    val body: String,
+    val translation: String?,
+    /** Where the note is filed, or null for the Inbox. */
+    val placeLabel: String?,
+    val confident: Boolean,
+    val reason: String,
+    /** When not confident: where the AI would put it. */
+    val suggestedPlace: String?,
+    val tasks: List<PlannedTask>,
+    val relatedIds: List<String>,
+    val suggestedProject: String?,
+)
+
+/** An AI answer plus everything needed to log it. */
+class OrganizeRun(
+    val organized: Organized,
+    val system: String,
+    val user: String,
+    val raw: String,
+    val model: String,
+    val ms: Long,
+)
+
+object OutputLanguage {
+    const val ENGLISH = "en"
+    const val NEPALI = "ne"
+    const val SAME = "same"
+}
+
 class Organizer(
     private val provider: String,
     private val apiKey: String,
-    private val categories: List<String>,
-    private val notion: NotionSchema?,
+    private val instructions: AiInstructions = AiInstructions(),
+    private val outputLanguage: String = OutputLanguage.ENGLISH,
 ) {
     companion object {
-        fun offline(transcript: String): Organized {
-            val words = transcript.split(Regex("\\s+")).filter { it.isNotEmpty() }
-            val title = words.take(7).joinToString(" ") + if (words.size > 7) "..." else ""
-            return Organized(
-                title = title.ifEmpty { "Voice note" },
-                category = "Inbox",
-                priority = "medium",
-                tags = emptyList(),
-                actionItems = emptyList(),
-                cleanText = transcript,
-                due = null,
-            )
-        }
+        const val INBOX = "Inbox"
 
-        /** Offline result, still filed in Notion (title + text only). */
-        fun offlineForNotion(transcript: String, schema: NotionSchema): Organized {
-            val o = offline(transcript)
-            return Organized(o.title, o.category, o.priority, o.tags, o.actionItems, o.cleanText, null,
-                notionValues = mapOf(schema.titleProp.name to o.title))
-        }
+        val DEFAULT_INSTRUCTIONS = """
+            You file quick voice notes into the user's second brain. The user dictated the note into a pocket recorder;
+            the text comes from speech recognition and may contain mistakes, so fix obvious ones from context.
 
-        private val BASE_SYSTEM =
-            "You organize quick voice notes that someone dictated into a pocket recorder. " +
-                "The text comes from speech recognition and may contain mistakes; fix obvious ones. " +
-                "Understand the intent of the note: is it a task, an idea, a problem to fix, a reminder, a thought? " +
-                "Which project or area of life does it belong to? Fill in every field from that understanding."
+            The note may be in English, Nepali (Devanagari), Romanized Nepali, or a mix of Nepali and English. Nepali
+            speech recognition also writes English words in Devanagari (e.g. "मिटिङ" = meeting, "डेडलाइन" = deadline);
+            understand them as the English words they are.
+
+            How to file (PARA, organized by actionability):
+            - Project: a short-term effort with a goal and an end. If the note moves one of the user's projects forward, file it there.
+            - Area: an ongoing responsibility with a standard to keep (health, finances, a team, a client). Use when it belongs to
+              an area but no project.
+            - Resource: a topic of interest kept for later reference. Use for useful information not tied to a project or area.
+            - Inbox: when it doesn't clearly fit any of the user's places.
+            Prefer the most actionable place: project, then area, then resource. Only use places from the list. A note can mention
+            several things but is filed in one place. Set "confident" to false whenever you are guessing; the note then waits in
+            the Inbox for the user to confirm your suggestion.
+
+            Tasks (GTD): pull out every concrete action the user needs to take.
+            - next_action: something the user can do.
+            - waiting_for: someone else owes the user something (name them in waiting_on).
+            - someday: "maybe", "one day", "would be nice to".
+            Write each task as a short verb-first action. Resolve dates like "Friday" or "tomorrow" to YYYY-MM-DD.
+            Don't invent tasks the note doesn't contain.
+
+            The note itself:
+            - title: a short phrase that states the point of the note (e.g. "Short demos sell better than slides"),
+              not a label like "Idea about sales".
+            - kind: Idea, Action (mostly things to do), Reference (facts, info), Journal (thoughts, feelings),
+              Meeting (what was said with others) or Question (something to find out).
+            - summary: one or two sentences, the essence (progressive summarization).
+            - key_points: the few points worth seeing at a glance.
+            - body: the whole note rewritten clearly in the language it was spoken in, keeping every idea and the speaker's
+              voice; mark the most important phrases with **bold**.
+            - related: notes from the list that this note clearly builds on or connects to (0-3).
+            - suggested_new_project: if the note clearly starts a new project that isn't in the list, its name; else null.
+              Never file into it yourself.
+        """.trimIndent()
 
         private fun str(desc: String) = mapOf("type" to "string", "description" to desc)
-        private fun strList(desc: String) = mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to desc)
-        private fun nullable(schema: Map<String, Any>, desc: String) =
-            mapOf("anyOf" to listOf(schema, mapOf("type" to "null")), "description" to desc)
+        private fun nullableStr(desc: String) =
+            mapOf("anyOf" to listOf(mapOf("type" to "string"), mapOf("type" to "null")), "description" to desc)
+
+        /** Name + details of each item, for the prompt. */
+        private fun describe(it: Item, cat: Catalog): String = buildString {
+            append("- ").append(it.label)
+            val extra = mutableListOf<String>()
+            if (it.description.isNotBlank()) extra += if (it.kind == Kind.PROJECT) "outcome: ${it.description}" else it.description
+            it.deadline?.let { d -> extra += if (it.kind == Kind.GOAL) "target $d" else "deadline $d" }
+            cat.areas.firstOrNull { a -> a.id == it.areaId }?.let { a -> extra += "in area ${a.name}" }
+            cat.goals.firstOrNull { g -> g.id == it.goalId }?.let { g -> extra += "for goal ${g.name}" }
+            if (extra.isNotEmpty()) append(" (").append(extra.joinToString("; ")).append(')')
+        }
     }
 
-    /** JSON schema for the answer, and field key -> Notion column. */
-    internal fun buildSchema(): Pair<Map<String, Any>, Map<String, NotionProp>> {
-        val props = LinkedHashMap<String, Any>()
-        val keyToProp = LinkedHashMap<String, NotionProp>()
-        if (notion == null) {
-            props["title"] = str("Short title, at most 8 words.")
-            props["category"] = mapOf("type" to "string", "enum" to categories)
-            props["priority"] = mapOf("type" to "string", "enum" to listOf("high", "medium", "low"))
-            props["due_date"] = nullable(mapOf("type" to "string"), "YYYY-MM-DD if a date or deadline was said (resolve \"Friday\", \"tomorrow\"), else null.")
-        } else {
-            notion.props.forEachIndexed { i, p ->
-                val key = "f${i + 1}"
-                keyToProp[key] = p
-                fun about(extra: String) = buildString {
-                    append("Notion column \"${p.name}\"")
-                    if (p.description.isNotBlank()) append(" (${p.description})")
-                    append(". ").append(extra)
-                    val notes = p.options.zip(p.optionNotes).filter { it.second.isNotBlank() }
-                    if (notes.isNotEmpty()) append(" Options: ").append(notes.joinToString("; ") { "${it.first} = ${it.second}" })
-                }
-                props[key] = when (p.type) {
-                    "title" -> str(about("The note's title: short and specific, at most 8 words."))
-                    "rich_text" -> str(about("Fill in only if the note gives something for it, else an empty string."))
-                    "select", "status" -> nullable(
-                        mapOf("type" to "string", "enum" to p.options),
-                        about("Pick the single best option, or null if none fits."),
-                    )
-                    "multi_select" -> mapOf(
-                        "type" to "array",
-                        "items" to mapOf("type" to "string", "enum" to p.options),
-                        "description" to about("Pick all that apply (often 0-3)."),
-                    )
-                    "relation" -> nullable(
-                        mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to p.options)),
-                        about("Links to pages in ${p.relationTarget ?: "another database"}. Pick the one the note is about " +
-                            "(by name or clear context), or null if it is not clearly about any of them."),
-                    )
-                    "date" -> nullable(mapOf("type" to "string"), about("YYYY-MM-DD if a date or deadline was said (resolve \"Friday\", \"tomorrow\"), else null."))
-                    "checkbox" -> mapOf("type" to "boolean", "description" to about("true or false."))
-                    "number" -> nullable(mapOf("type" to "number"), about("A number if the note states one for this, else null."))
-                    "url" -> nullable(mapOf("type" to "string"), about("A full URL if the note gives one, else null."))
-                    else -> str(about(""))
-                }
-            }
+    private fun languageRule(): String = when (outputLanguage) {
+        OutputLanguage.NEPALI ->
+            "Write title, summary, key_points and tasks in Nepali (Devanagari). Keep body in the spoken language. " +
+                "If the note was not spoken in English, put an English translation of body in translation_en, else null."
+        OutputLanguage.SAME ->
+            "Write title, summary, key_points and tasks in the language the note was spoken in (Nepali in Devanagari). " +
+                "Keep body in the spoken language. If the note was not spoken in English, put an English translation of body " +
+                "in translation_en, else null."
+        else ->
+            "Write title, summary, key_points and tasks in English, even when the note was spoken in Nepali. " +
+                "Keep body in the spoken language. If the note was not spoken in English, put an English translation of body " +
+                "in translation_en, else null."
+    }
+
+    fun systemPrompt(cat: Catalog): String = buildString {
+        append(if (instructions.useCustom && instructions.custom.isNotBlank()) instructions.custom.trim() else DEFAULT_INSTRUCTIONS)
+        if (instructions.houseRules.isNotBlank()) {
+            append("\n\nThe user's own rules (follow them):\n").append(instructions.houseRules.trim())
         }
-        props["action_items"] = strList("Concrete next steps mentioned or clearly implied. Empty if none.")
-        props["clean_text"] = str(
-            "The note rewritten clearly: fix transcription errors and filler words, keep every idea and detail, keep the speaker's voice.",
+        append("\n\nLanguage: ").append(languageRule())
+        append("\n\nThe user's second brain:\n")
+        if (cat.places.isEmpty()) append("(no projects, areas or resources yet: file into the Inbox)\n")
+        cat.projects.forEach { append(describe(it, cat)).append('\n') }
+        cat.areas.forEach { append(describe(it, cat)).append('\n') }
+        cat.resources.forEach { append(describe(it, cat)).append('\n') }
+        if (cat.goals.isNotEmpty()) {
+            append("Goals (for context; notes are never filed under a goal):\n")
+            cat.goals.forEach { append(describe(it, cat)).append('\n') }
+        }
+        if (cat.recent.isNotEmpty()) {
+            append("\nRecent notes (for related):\n")
+            cat.recent.forEach { (id, line) -> append("- ").append(id).append(": ").append(line).append('\n') }
+        }
+    }
+
+    /** JSON schema for the answer; places, notes and statuses are limited to what exists. */
+    fun buildSchema(cat: Catalog): Map<String, Any> {
+        val places = cat.places.map { it.label } + INBOX
+        val taskPlaces = (cat.projects + cat.areas).map { it.label }
+        val task = LinkedHashMap<String, Any>()
+        task["title"] = str("Short, verb-first action.")
+        task["status"] = mapOf("type" to "string", "enum" to listOf("next_action", "waiting_for", "someday"))
+        task["due"] = nullableStr("YYYY-MM-DD if a date was said, else null.")
+        task["waiting_on"] = nullableStr("Who the user is waiting for (waiting_for only), else null.")
+        task["place"] = if (taskPlaces.isEmpty()) nullableStr("Always null.") else mapOf(
+            "anyOf" to listOf(mapOf("type" to "string", "enum" to taskPlaces), mapOf("type" to "null")),
+            "description" to "The project or area this task is for, or null if the same as the note.",
         )
-        val schema = mapOf(
+        val props = LinkedHashMap<String, Any>()
+        props["language"] = mapOf("type" to "string", "enum" to listOf("en", "ne", "mixed"), "description" to "Language the note was spoken in.")
+        props["title"] = str("A short phrase stating the point of the note.")
+        props["kind"] = mapOf("type" to "string", "enum" to NoteKind.ALL)
+        props["summary"] = str("One or two sentences.")
+        props["key_points"] = mapOf("type" to "array", "items" to mapOf("type" to "string"))
+        props["body"] = str("The note rewritten clearly in the spoken language, key phrases in **bold**.")
+        props["translation_en"] = nullableStr("English translation of body if the note was not spoken in English, else null.")
+        props["place"] = mapOf("type" to "string", "enum" to places, "description" to "Where the note is filed.")
+        props["confident"] = mapOf("type" to "boolean", "description" to "false if you are guessing the place.")
+        props["reason"] = str("One short sentence: why this place.")
+        props["tasks"] = mapOf(
+            "type" to "array",
+            "items" to mapOf("type" to "object", "additionalProperties" to false, "required" to task.keys.toList(), "properties" to task),
+        )
+        props["related"] = if (cat.recent.isEmpty()) {
+            mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "Always empty.")
+        } else {
+            mapOf("type" to "array", "items" to mapOf("type" to "string", "enum" to cat.recent.map { it.first }))
+        }
+        props["suggested_new_project"] = nullableStr("Name of a new project this note clearly starts, else null.")
+        return mapOf(
             "type" to "object",
             "additionalProperties" to false,
             "required" to props.keys.toList(),
             "properties" to props,
         )
-        return schema to keyToProp
-    }
-
-    internal fun systemPrompt(): String = if (notion == null) {
-        BASE_SYSTEM + " Pick the single best category: Idea = something to create or explore; " +
-            "To-do = a task to do; Fix = something broken that needs repairing or fixing; " +
-            "Reminder = something to remember at a time or place; Journal = thoughts or reflections; " +
-            "Other = anything else (or use another listed category if it fits better)."
-    } else {
-        buildString {
-            append(BASE_SYSTEM)
-            append(" The note will be filed as a row in the user's Notion database")
-            if (notion.title.isNotBlank()) append(" \"${notion.title}\"")
-            append(". Each field is one column of that database; its description says what the column is for. ")
-            append("First work out the intent (what kind of thing this is, in the terms of that database's options) ")
-            append("and which project or area it belongs to, then fill the columns from that understanding. ")
-            append("Only use the options listed for a column and never invent new categories, tags or projects. ")
-            append("Pick a project only when the note is clearly about it; a note can mention several things but is filed under one. ")
-            append("Leave a field null (or an empty list) when the note doesn't say; don't add tags just to fill them.")
-            if (notion.examples.isNotEmpty()) {
-                append("\n\nHow the user filed their most recent rows (follow the same habits):\n")
-                notion.examples.take(15).forEach { append("- ").append(it).append('\n') }
-            }
-        }
     }
 
     /** Blocking network call: run off the main thread. */
-    fun organize(transcript: String, spokenAt: Long): Organized {
+    fun organize(transcript: String, spokenAt: Long, cat: Catalog): OrganizeRun {
         val now = Date(spokenAt)
         val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(now)
         val weekday = SimpleDateFormat("EEEE", Locale.US).format(now)
         val user = "Spoken on $iso ($weekday).\n\nTranscript:\n$transcript"
-        val (schema, keyToProp) = buildSchema()
-        val json = when (provider) {
-            Providers.GEMINI -> askGemini(systemPrompt(), user, schema)
-            else -> askClaude(systemPrompt(), user, schema)
+        val system = systemPrompt(cat)
+        val schema = buildSchema(cat)
+        val started = System.currentTimeMillis()
+        val (raw, model) = when (provider) {
+            Providers.GEMINI -> askGemini(system, user, schema) to Providers.GEMINI_MODEL
+            else -> askClaude(system, user, schema) to Providers.CLAUDE_MODEL
         }
-        return toOrganized(json, keyToProp)
+        val o = parse(JSONObject(raw), cat, transcript)
+        return OrganizeRun(o, system, user, raw, model, System.currentTimeMillis() - started)
     }
 
-    internal fun toOrganized(j: JSONObject, keyToProp: Map<String, NotionProp>): Organized {
-        fun list(v: Any?): List<String> = (v as? JSONArray)?.let { a -> (0 until a.length()).map { a.get(it).toString() } } ?: emptyList()
-        val actions = list(j.opt("action_items"))
-        val clean = j.optString("clean_text", "")
-        if (notion == null) {
-            return Organized(
-                title = j.getString("title"),
-                category = j.getString("category"),
-                priority = j.getString("priority"),
-                tags = emptyList(),
-                actionItems = actions,
-                cleanText = clean,
-                due = j.opt("due_date")?.takeIf { it != JSONObject.NULL }?.toString()?.take(10),
-            )
-        }
-        val values = LinkedHashMap<String, Any?>()
-        for ((key, p) in keyToProp) {
-            val v = j.opt(key)
-            values[p.name] = when {
-                v == null || v == JSONObject.NULL -> null
-                v is JSONArray -> list(v)
-                v is String && v.isBlank() -> null
-                else -> v
+    /**
+     * Reads the answer and applies the filing rules: anything not in the user's
+     * brain is dropped, and a guess goes to the Inbox as a suggestion.
+     */
+    fun parse(j: JSONObject, cat: Catalog, transcript: String): Organized {
+        fun list(k: String): List<String> =
+            j.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.get(it).toString().trim() }.filter { it.isNotEmpty() } } ?: emptyList()
+        fun opt(o: JSONObject, k: String): String? =
+            if (!o.has(k) || o.isNull(k)) null else o.getString(k).trim().ifEmpty { null }
+
+        val place = cat.place(opt(j, "place"))
+        val confident = j.optBoolean("confident", false)
+        val tasks = mutableListOf<PlannedTask>()
+        j.optJSONArray("tasks")?.let { a ->
+            for (i in 0 until a.length()) {
+                val t = a.optJSONObject(i) ?: continue
+                val title = opt(t, "title") ?: continue
+                val status = when (opt(t, "status")) {
+                    "waiting_for" -> TaskStatus.WAITING
+                    "someday" -> TaskStatus.SOMEDAY
+                    else -> TaskStatus.NEXT
+                }
+                val tp = cat.place(opt(t, "place"))?.takeIf { it.kind == Kind.PROJECT || it.kind == Kind.AREA }
+                tasks += PlannedTask(
+                    title, status,
+                    opt(t, "due")?.take(10)?.takeIf { Brain.DATE.matches(it) },
+                    if (status == TaskStatus.WAITING) opt(t, "waiting_on") else null,
+                    tp?.label,
+                )
             }
         }
-        fun first(p: NotionProp?): String? = p?.let { values[it.name] }?.let { if (it is List<*>) it.firstOrNull()?.toString() else it.toString() }
-        val title = values[notion.titleProp.name]?.toString()?.ifBlank { null } ?: offline(clean).title
-        val pr = first(notion.priorityProp)?.lowercase()
+        val known = cat.recent.map { it.first }.toSet()
+        val newProject = opt(j, "suggested_new_project")?.takeIf { n -> cat.projects.none { it.name.equals(n, ignoreCase = true) } }
         return Organized(
-            title = title,
-            category = first(notion.categoryProp) ?: "Inbox",
-            priority = when {
-                pr == null -> "medium"
-                pr.contains(Regex("high|urgent|critical|p0|p1|asap")) -> "high"
-                pr.contains(Regex("low|someday|p3|p4|later")) -> "low"
-                else -> "medium"
-            },
-            tags = notion.tagsProp?.let { (values[it.name] as? List<*>)?.map { x -> x.toString() } } ?: emptyList(),
-            actionItems = actions,
-            cleanText = clean,
-            due = first(notion.dueProp)?.take(10),
-            project = first(notion.projectProp),
-            notionValues = values,
+            language = opt(j, "language")?.takeIf { it in setOf("en", "ne", "mixed") } ?: "en",
+            title = opt(j, "title") ?: Note.quickTitle(transcript),
+            kind = opt(j, "kind")?.let { k -> NoteKind.ALL.firstOrNull { it.equals(k, ignoreCase = true) } } ?: "Idea",
+            summary = opt(j, "summary") ?: "",
+            keyPoints = list("key_points"),
+            body = opt(j, "body") ?: transcript,
+            translation = opt(j, "translation_en"),
+            placeLabel = if (confident) place?.label else null,
+            confident = confident && place != null,
+            reason = opt(j, "reason") ?: "",
+            suggestedPlace = if (!confident) place?.label else null,
+            tasks = tasks,
+            relatedIds = list("related").filter { it in known }.distinct().take(3),
+            suggestedProject = newProject,
         )
     }
 
     // ------------------------------------------------------------ Claude (official Anthropic SDK)
-    private fun askClaude(system: String, user: String, schema: Map<String, Any>): JSONObject {
+    private fun askClaude(system: String, user: String, schema: Map<String, Any>): String {
         val client = AnthropicOkHttpClient.builder()
             .apiKey(apiKey)
             .timeout(Duration.ofSeconds(90))
@@ -234,7 +325,7 @@ class Organizer(
             schema.forEach { (k, v) -> sb.putAdditionalProperty(k, JsonValue.from(v)) }
             val params = MessageCreateParams.builder()
                 .model(Providers.CLAUDE_MODEL)
-                .maxTokens(4000L)
+                .maxTokens(8000L)
                 .system(system)
                 .addUserMessage(user)
                 .outputConfig(
@@ -251,15 +342,14 @@ class Organizer(
             if (resp.stopReason().map { it.toString() }.orElse("") == "refusal") {
                 throw Exception("Claude declined to organize this note")
             }
-            val text = resp.content().mapNotNull { b -> b.text().map { it.text() }.orElse(null) }.joinToString("")
-            return JSONObject(text)
+            return resp.content().mapNotNull { b -> b.text().map { it.text() }.orElse(null) }.joinToString("")
         } finally {
             client.close()
         }
     }
 
     // ------------------------------------------------------------ Gemini (REST, Interactions API)
-    private fun askGemini(system: String, user: String, schema: Map<String, Any>): JSONObject {
+    private fun askGemini(system: String, user: String, schema: Map<String, Any>): String {
         val body = JSONObject()
             .put("model", Providers.GEMINI_MODEL)
             .put("system_instruction", system)
@@ -287,7 +377,7 @@ class Organizer(
         }
         val res = JSONObject(text)
         if (res.optString("status") == "incomplete") throw Exception("Gemini stopped before finishing")
-        return JSONObject(geminiText(res) ?: throw Exception("Gemini returned no text"))
+        return geminiText(res) ?: throw Exception("Gemini returned no text")
     }
 
     /** Finds the model's text in an Interactions response (with a fallback for the older generateContent shape). */

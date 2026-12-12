@@ -1,0 +1,12 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="record"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_record">
+        <intent
+            android:action="com.pocketpilot.app.TOGGLE_RECORDING"
+            android:targetPackage="com.pocketpilot.app"
+            android:targetClass="com.pocketpilot.app.RecordActivity" />
+    </shortcut>
+</shortcuts>
