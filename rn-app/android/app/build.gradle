@@ -79,7 +79,7 @@ android {
 
     namespace "com.pocketpilot.app"
     defaultConfig {
-        applicationId "com.ideastick.idea_stick"
+        applicationId "com.pocketpilot.app"
         minSdkVersion 26
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 2

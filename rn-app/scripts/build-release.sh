@@ -1,7 +1,5 @@
 #!/bin/bash
 # Builds the release APK and signs it with the Pocket Pilot release key.
-# The signature carries a rotation lineage from the old debug key, so phones
-# that had the earlier debug-signed build upgrade in place (no data loss).
 # Output: dist/PocketPilot-<version>.apk
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,9 +17,7 @@ mkdir -p dist
 OUT="dist/PocketPilot-$VERSION.apk"
 "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release.apk "$OUT.tmp"
 "$BT/apksigner" sign \
-  --ks android/app/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey \
-  --next-signer --ks "$KEYS/release.jks" --ks-pass "pass:$storePassword" --ks-key-alias "$keyAlias" \
-  --lineage "$KEYS/lineage.bin" --rotation-min-sdk-version 28 \
+  --ks "$KEYS/release.jks" --ks-pass "pass:$storePassword" --ks-key-alias "$keyAlias" \
   --out "$OUT" "$OUT.tmp"
 rm -f "$OUT.tmp" "$OUT.idsig"
 "$BT/apksigner" verify --print-certs "$OUT" | grep -E 'Signer|DN' | head -4

@@ -41,7 +41,7 @@ cd rn-app && npm install
 adb install -r dist/PocketPilot-0.1.0.apk
 ```
 
-`build-release.sh` signs with the release key in `rn-app/android/keys/` (`release.jks`, its passwords in `keystore.properties`, and `lineage.bin`, which rotates from the old debug key so existing installs upgrade without losing data). **Back up that folder.** Without it you can't ship updates to the installed app.
+`build-release.sh` signs with the release key in `rn-app/android/keys/` (`release.jks` and its passwords in `keystore.properties`). **Back up that folder.** Without it you can't ship updates to the installed app.
 
 **Or** install the APK from the [latest release](https://github.com/alphaseneca/pocket-pilot/releases/latest).
 
