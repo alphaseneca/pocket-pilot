@@ -1,5 +1,5 @@
 // Notes saved on the phone as one JSON file.
-package com.ideastick.ideastick.core
+package com.pocketpilot.app.core
 
 import org.json.JSONArray
 import org.json.JSONObject

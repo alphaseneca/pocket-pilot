@@ -77,7 +77,7 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.ideastick.ideastick"
+    namespace "com.pocketpilot.app"
     defaultConfig {
         applicationId "com.ideastick.idea_stick"
         minSdkVersion 26

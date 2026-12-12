@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PIO_HOME="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}"
 B=.pio/build/m5stick-c-plus
-OUT="${1:-$B/IdeaStick-firmware-M5StickCPlus.bin}"
+OUT="${1:-$B/PocketPilot-firmware-M5StickCPlus.bin}"
 python3 "$PIO_HOME/packages/tool-esptoolpy/esptool.py" --chip esp32 merge_bin -o "$OUT" \
   --flash_mode dio --flash_freq 40m --flash_size 4MB \
   0x1000 "$B/bootloader.bin" \

@@ -1,5 +1,5 @@
 // Bridge between the React Native UI and the native Engine.
-package com.ideastick.ideastick
+package com.pocketpilot.app
 
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -14,15 +14,15 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.uimanager.ViewManager
-import com.ideastick.ideastick.core.Engine
+import com.pocketpilot.app.core.Engine
 import org.json.JSONObject
 
-class IdeaStickModule(private val rc: ReactApplicationContext) : ReactContextBaseJavaModule(rc) {
+class PocketPilotModule(private val rc: ReactApplicationContext) : ReactContextBaseJavaModule(rc) {
     private val engine = Engine.get(rc)
     private val listener: () -> Unit = {
         if (rc.hasActiveReactInstance()) {
             rc.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-                .emit("IdeaStickState", engine.stateJson())
+                .emit("PocketPilotState", engine.stateJson())
         }
     }
 
@@ -30,7 +30,7 @@ class IdeaStickModule(private val rc: ReactApplicationContext) : ReactContextBas
         engine.addListener(listener)
     }
 
-    override fun getName() = "IdeaStick"
+    override fun getName() = "PocketPilot"
 
     override fun invalidate() {
         engine.removeListener(listener)
@@ -82,7 +82,7 @@ class IdeaStickModule(private val rc: ReactApplicationContext) : ReactContextBas
     }
 }
 
-class IdeaStickPackage : ReactPackage {
-    override fun createNativeModules(rc: ReactApplicationContext): List<NativeModule> = listOf(IdeaStickModule(rc))
+class PocketPilotPackage : ReactPackage {
+    override fun createNativeModules(rc: ReactApplicationContext): List<NativeModule> = listOf(PocketPilotModule(rc))
     override fun createViewManagers(rc: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
 }

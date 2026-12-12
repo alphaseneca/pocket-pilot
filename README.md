@@ -1,4 +1,4 @@
-# Pocket Pilot: Idea Stick
+# Pocket Pilot
 
 [![CI](https://github.com/alphaseneca/pocket-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/alphaseneca/pocket-pilot/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
@@ -23,7 +23,7 @@ Only the text of a note leaves the phone, and only if you add an AI key or conne
 
 ## 1. Flash the stick
 
-**Easiest (no tools):** download `IdeaStick-firmware-M5StickCPlus.bin` from the [latest release](https://github.com/alphaseneca/pocket-pilot/releases/latest). Open https://espressif.github.io/esptool-js/ in Chrome, plug in the stick, click **Connect**, add the file at address **0x0**, then click **Program**.
+**Easiest (no tools):** download `PocketPilot-firmware-M5StickCPlus.bin` from the [latest release](https://github.com/alphaseneca/pocket-pilot/releases/latest). Open https://espressif.github.io/esptool-js/ in Chrome, plug in the stick, click **Connect**, add the file at address **0x0**, then click **Program**.
 
 **With PlatformIO:**
 
@@ -33,12 +33,12 @@ cd firmware && pio run -t upload
 
 ## 2. Build and install the app (Android)
 
-**React Native version (`rn-app/`, the one installed on the phone).** UI in `rn-app/src` (TypeScript); Bluetooth, transcription, Claude sorting and the background service are native Kotlin in `rn-app/android/app/src/main/java/com/ideastick/ideastick/core`. Needs Node, JDK 17 and the Android SDK (platform 37.0, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1):
+**React Native version (`rn-app/`, the one installed on the phone).** UI in `rn-app/src` (TypeScript); Bluetooth, transcription, Claude sorting and the background service are native Kotlin in `rn-app/android/app/src/main/java/com/pocketpilot/app/core`. Needs Node, JDK 17 and the Android SDK (platform 37.0, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1):
 
 ```bash
 cd rn-app && npm install
 ./scripts/build-release.sh
-adb install -r dist/IdeaStick-0.1.0.apk
+adb install -r dist/PocketPilot-0.1.0.apk
 ```
 
 `build-release.sh` signs with the release key in `rn-app/android/keys/` (`release.jks`, its passwords in `keystore.properties`, and `lineage.bin`, which rotates from the old debug key so existing installs upgrade without losing data). **Back up that folder.** Without it you can't ship updates to the installed app.
@@ -100,8 +100,8 @@ The firmware's encoder and the app's decoder are both tested against the same au
 
 - `firmware/src/main.cpp`: stick logic. `firmware/src/adpcm.h`: 4:1 audio compression.
 - `rn-app/src/`: screens (TypeScript). `src/filters.ts`: note list filters.
-- `rn-app/android/app/src/main/java/com/ideastick/ideastick/core/`: Bluetooth, audio, speech recognition, Notion, AI sorting, pipeline. See [`rn-app/README.md`](rn-app/README.md).
-- `rn-app/android/app/src/main/java/com/ideastick/ideastick/`: background service, boot receiver, the bridge to React Native.
+- `rn-app/android/app/src/main/java/com/pocketpilot/app/core/`: Bluetooth, audio, speech recognition, Notion, AI sorting, pipeline. See [`rn-app/README.md`](rn-app/README.md).
+- `rn-app/android/app/src/main/java/com/pocketpilot/app/`: background service, boot receiver, the bridge to React Native.
 
 ## Notes
 

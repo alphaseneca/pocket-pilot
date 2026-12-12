@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { AppState, IdeaStick, Provider } from './native';
+import { AppState, PocketPilot, Provider } from './native';
 import { Theme } from './theme';
 import { Button, Chip, Header, Progress, SectionTitle } from './ui';
 
@@ -52,7 +52,7 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
         </Text>
         <View style={[styles.row, styles.gap]}>
           {(['claude', 'gemini'] as Provider[]).map(p => (
-            <Chip key={p} t={t} label={p === 'claude' ? 'Claude' : 'Gemini'} selected={s.provider === p} onPress={() => IdeaStick.setProvider(p)} />
+            <Chip key={p} t={t} label={p === 'claude' ? 'Claude' : 'Gemini'} selected={s.provider === p} onPress={() => PocketPilot.setProvider(p)} />
           ))}
         </View>
         {s.provider === 'claude' ? (
@@ -62,7 +62,7 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               value={claudeKey}
               onChange={v => {
                 setClaudeKey(v);
-                IdeaStick.setApiKey(v);
+                PocketPilot.setApiKey(v);
               }}
               placeholder="Claude API key"
             />
@@ -77,7 +77,7 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               value={geminiKey}
               onChange={v => {
                 setGeminiKey(v);
-                IdeaStick.setGeminiKey(v);
+                PocketPilot.setGeminiKey(v);
               }}
               placeholder="Gemini API key"
             />
@@ -104,8 +104,8 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
           autoCorrect={false}
         />
         <View style={[styles.row, styles.gap]}>
-          <Button t={t} label={n.connected ? 'Save and reconnect' : 'Connect'} disabled={n.busy} onPress={() => IdeaStick.connectNotion(notionToken, notionDb)} />
-          {n.connected && <Button t={t} kind="text" label="Refresh" disabled={n.busy} onPress={() => IdeaStick.refreshNotion()} />}
+          <Button t={t} label={n.connected ? 'Save and reconnect' : 'Connect'} disabled={n.busy} onPress={() => PocketPilot.connectNotion(notionToken, notionDb)} />
+          {n.connected && <Button t={t} kind="text" label="Refresh" disabled={n.busy} onPress={() => PocketPilot.refreshNotion()} />}
           {n.connected && (
             <Button
               t={t}
@@ -114,7 +114,7 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               onPress={() => {
                 setNotionToken('');
                 setNotionDb('');
-                IdeaStick.disconnectNotion();
+                PocketPilot.disconnectNotion();
               }}
             />
           )}
@@ -144,8 +144,8 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
               style={input}
               value={cats}
               onChangeText={setCats}
-              onEndEditing={() => IdeaStick.setCategories(cats)}
-              onSubmitEditing={() => IdeaStick.setCategories(cats)}
+              onEndEditing={() => PocketPilot.setCategories(cats)}
+              onSubmitEditing={() => PocketPilot.setCategories(cats)}
               placeholderTextColor={t.sub}
             />
           </>
@@ -158,7 +158,7 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
           return (
             <Pressable
               key={m.id}
-              onPress={() => !tr.busy && IdeaStick.setSpeechModel(m.id)}
+              onPress={() => !tr.busy && PocketPilot.setSpeechModel(m.id)}
               style={styles.radioRow}
               accessibilityRole="radio"
               accessibilityState={{ checked: sel }}>
@@ -179,22 +179,22 @@ export function SettingsScreen({ t, s, onBack }: { t: Theme; s: AppState; onBack
           <Text style={{ color: t.text, marginTop: 8 }}>✓ Model ready</Text>
         ) : (
           <View style={styles.space}>
-            <Button t={t} label={tr.status ?? 'Download selected model'} onPress={() => IdeaStick.downloadModel()} disabled={tr.busy} />
+            <Button t={t} label={tr.status ?? 'Download selected model'} onPress={() => PocketPilot.downloadModel()} disabled={tr.busy} />
             {(tr.busy || tr.downloadProgress != null) && <Progress t={t} value={tr.downloadProgress} />}
           </View>
         )}
 
         {/* ---------------------------------------------------------- stick */}
         <SectionTitle t={t}>Stick</SectionTitle>
-        <Pressable onPress={() => IdeaStick.repair()} style={styles.listRow}>
+        <Pressable onPress={() => PocketPilot.repair()} style={styles.listRow}>
           <Text style={{ color: t.text, fontSize: 15 }}>Pair a different stick</Text>
           <Text style={{ color: t.sub, fontSize: 13 }}>{s.link.deviceId ?? 'Not paired yet'}</Text>
         </Pressable>
-        <Pressable onPress={() => IdeaStick.requestIgnoreBatteryOptimizations()} style={styles.listRow}>
+        <Pressable onPress={() => PocketPilot.requestIgnoreBatteryOptimizations()} style={styles.listRow}>
           <Text style={{ color: t.text, fontSize: 15 }}>Allow running in the background</Text>
           <Text style={{ color: t.sub, fontSize: 13 }}>Needed to receive notes while the app is closed.</Text>
         </Pressable>
-        <Text style={[styles.version, { color: t.sub }]}>Idea Stick 0.1.0</Text>
+        <Text style={[styles.version, { color: t.sub }]}>Pocket Pilot 0.1.0</Text>
       </ScrollView>
     </View>
   );

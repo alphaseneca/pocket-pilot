@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { AppState, IdeaStick, Note, updateNote } from './native';
+import { AppState, PocketPilot, Note, updateNote } from './native';
 import { Theme } from './theme';
 import { Button, Chip, Header, HeaderAction, Progress } from './ui';
 import { ago, buildFilters, countLabel, filterNotes, when } from './filters';
@@ -25,7 +25,7 @@ export function HomeScreen({
 
   return (
     <View style={styles.flex}>
-      <Header t={t} title="Idea Stick" right={<HeaderAction t={t} label="Settings" onPress={onSettings} />} />
+      <Header t={t} title="Pocket Pilot" right={<HeaderAction t={t} label="Settings" onPress={onSettings} />} />
       <StatusCard t={t} s={s} />
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -91,7 +91,7 @@ function StatusCard({ t, s }: { t: Theme; s: AppState }) {
           <View style={styles.row}>
             <Text style={[styles.flex, { color: t.text }]}>{tr.status ?? 'Speech model not downloaded yet.'}</Text>
             {(!tr.busy && (tr.status == null || failed)) && (
-              <Button t={t} kind="text" label="Download" onPress={() => IdeaStick.downloadModel()} />
+              <Button t={t} kind="text" label="Download" onPress={() => PocketPilot.downloadModel()} />
             )}
           </View>
           {(tr.busy || tr.downloadProgress != null) && <Progress t={t} value={tr.downloadProgress} />}

@@ -4,7 +4,7 @@
 // and may only choose options that already exist there (categories, status,
 // tags, linked projects...). Without Notion it uses the app's own categories.
 // Only the transcript text is sent (never audio).
-package com.ideastick.ideastick.core
+package com.pocketpilot.app.core
 
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue

@@ -1,8 +1,8 @@
 // Ties everything together: stick -> audio file -> transcript -> organized note.
 // Lives for the whole app process (kept alive by KeepAliveService), so notes
 // arrive even when no screen is open. The React Native UI only reads its state
-// and calls its actions through IdeaStickModule.
-package com.ideastick.ideastick.core
+// and calls its actions through PocketPilotModule.
+package com.pocketpilot.app.core
 
 import android.content.Context
 import android.os.Handler
@@ -22,7 +22,7 @@ class Engine private constructor(private val ctx: Context) {
             }
     }
 
-    private val prefs = ctx.getSharedPreferences("idea_stick", Context.MODE_PRIVATE)
+    private val prefs = Prefs.open(ctx)
     private val main = Handler(Looper.getMainLooper())
     private val pipeline = Executors.newSingleThreadExecutor()
     private val listeners = mutableSetOf<() -> Unit>()
@@ -119,7 +119,7 @@ class Engine private constructor(private val ctx: Context) {
 
     private var lastSummary = ""
 
-    /** One log line per state change (adb logcat -s IdeaStick), for testing with the screen off. */
+    /** One log line per state change (adb logcat -s PocketPilot), for testing with the screen off. */
     private fun logSummary() {
         val t = transcriber
         val stages = synchronized(store) { store.notes.groupingBy { it.stage }.eachCount() }
@@ -128,7 +128,7 @@ class Engine private constructor(private val ctx: Context) {
             "status=${t.status} notes=$stages err=${link.lastError}"
         if (sum == lastSummary) return
         lastSummary = sum
-        android.util.Log.i("IdeaStick", sum)
+        android.util.Log.i("PocketPilot", sum)
     }
 
     // ------------------------------------------------------------ actions
@@ -343,7 +343,7 @@ class Engine private constructor(private val ctx: Context) {
                 n.stage = if (schema != null && o.notionValues != null && n.error == null) Stage.SYNCING else Stage.READY
                 store.save()
                 changed()
-                android.util.Log.i("IdeaStick", "note ${n.id} -> ${o.category}")
+                android.util.Log.i("PocketPilot", "note ${n.id} -> ${o.category}")
                 val where = listOfNotNull(o.category, o.project).joinToString(" - ")
                 link.showOnStick("$where|${o.title}")
             }
@@ -367,7 +367,7 @@ class Engine private constructor(private val ctx: Context) {
                             schema, values, body = parts[0], todos = n.actionItems, original = parts.getOrNull(1),
                         )
                         n.stage = Stage.READY
-                        android.util.Log.i("IdeaStick", "note ${n.id} saved to Notion")
+                        android.util.Log.i("PocketPilot", "note ${n.id} saved to Notion")
                     } catch (e: Exception) {
                         n.stage = Stage.READY
                         n.error = "Not in Notion yet: ${e.message}"

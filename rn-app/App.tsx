@@ -1,5 +1,5 @@
 /**
- * Idea Stick: hold the stick's button, talk, and the note shows up here,
+ * Pocket Pilot: hold the stick's button, talk, and the note shows up here,
  * transcribed on this phone and (optionally) sorted by Claude.
  *
  * The UI is React Native; Bluetooth, transcription and sorting run in the
@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeScreen } from './src/HomeScreen';
-import { IdeaStick, useAppState } from './src/native';
+import { PocketPilot, useAppState } from './src/native';
 import { NoteScreen } from './src/NoteScreen';
 import { SettingsScreen } from './src/SettingsScreen';
 import { useTheme } from './src/theme';
@@ -34,16 +34,16 @@ async function askPermissions() {
   const res = await PermissionsAndroid.requestMultiple(wanted);
   const ok = (p: string) => res[p as keyof typeof res] === PermissionsAndroid.RESULTS.GRANTED;
   if (ok(P.BLUETOOTH_SCAN) && ok(P.BLUETOOTH_CONNECT)) {
-    IdeaStick.startLink();
+    PocketPilot.startLink();
   }
-  if (!(await IdeaStick.isIgnoringBatteryOptimizations())) {
+  if (!(await PocketPilot.isIgnoringBatteryOptimizations())) {
     Alert.alert(
       'Stay connected in the background',
       'To receive notes from the stick when this app is closed, allow it to run in the background. ' +
         'It uses very little battery: the phone just listens for the stick.',
       [
         { text: 'Not now', style: 'cancel' },
-        { text: 'Allow', onPress: () => IdeaStick.requestIgnoreBatteryOptimizations() },
+        { text: 'Allow', onPress: () => PocketPilot.requestIgnoreBatteryOptimizations() },
       ],
     );
   }

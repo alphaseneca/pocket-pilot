@@ -1,4 +1,4 @@
-package com.ideastick.ideastick.core
+package com.pocketpilot.app.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

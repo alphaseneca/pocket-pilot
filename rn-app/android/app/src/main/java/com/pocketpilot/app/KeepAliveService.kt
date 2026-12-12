@@ -1,4 +1,4 @@
-package com.ideastick.ideastick
+package com.pocketpilot.app
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -11,7 +11,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import com.ideastick.ideastick.core.Engine
+import com.pocketpilot.app.core.Engine
 
 // A quiet ongoing notification ("Listening for your stick") that keeps the app
 // process, and with it the Engine and its Bluetooth link, running.
@@ -50,9 +50,9 @@ class KeepAliveService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId)
         else @Suppress("DEPRECATION") Notification.Builder(this)
         val notification = builder
-            .setContentTitle("Idea Stick")
+            .setContentTitle("Pocket Pilot")
             .setContentText("Listening for your stick")
-            .setSmallIcon(com.ideastick.ideastick.R.drawable.ic_notification)
+            .setSmallIcon(com.pocketpilot.app.R.drawable.ic_notification)
             .setContentIntent(open)
             .setOngoing(true)
             .build()

@@ -49,7 +49,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
-          path: firmware/.pio/build/m5stick-c-plus/IdeaStick-firmware-M5StickCPlus.bin
+          path: firmware/.pio/build/m5stick-c-plus/PocketPilot-firmware-M5StickCPlus.bin
 
   app-js:
     name: App JS (types, lint, tests)

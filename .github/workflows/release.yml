@@ -36,11 +36,11 @@ jobs:
       - run: pip install platformio
       - run: pio test -e native
       - run: pio run -e m5stick-c-plus
-      - run: ./scripts/merge-bin.sh "$GITHUB_WORKSPACE/IdeaStick-firmware-M5StickCPlus.bin"
+      - run: ./scripts/merge-bin.sh "$GITHUB_WORKSPACE/PocketPilot-firmware-M5StickCPlus.bin"
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
-          path: IdeaStick-firmware-M5StickCPlus.bin
+          path: PocketPilot-firmware-M5StickCPlus.bin
 
   android:
     runs-on: ubuntu-latest
@@ -77,11 +77,11 @@ jobs:
           # the owner's release key (those are built locally with
           # rn-app/scripts/build-release.sh).
           ./gradlew :app:assembleRelease --console=plain
-          mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/IdeaStick-$VERSION.apk"
+          mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/PocketPilot-$VERSION.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: IdeaStick-*.apk
+          path: PocketPilot-*.apk
 
   publish:
     needs: [firmware, android]
@@ -98,6 +98,6 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           generate_release_notes: true
           files: |
-            IdeaStick-firmware-M5StickCPlus.bin
-            IdeaStick-*.apk
+            PocketPilot-firmware-M5StickCPlus.bin
+            PocketPilot-*.apk
             SHA256SUMS.txt

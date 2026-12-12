@@ -1,4 +1,4 @@
-// Idea Stick firmware for the M5StickC Plus (v1.1).
+// Pocket Pilot firmware for the M5StickC Plus (v1.1).
 //
 // The stick is a battery-friendly "talk button":
 //   * Hold button A (the big M5 button) to record, release to stop.
@@ -234,7 +234,7 @@ class RxCallbacks : public NimBLECharacteristicCallbacks {
 };
 
 static void bleInit() {
-  NimBLEDevice::init("IdeaStick");
+  NimBLEDevice::init("PocketPilot");
   NimBLEDevice::setPower(ESP_PWR_LVL_P3);
   NimBLEDevice::setMTU(247);
   bleServer = NimBLEDevice::createServer();
@@ -495,7 +495,7 @@ static void showStatus() {
   body += bleConnected ? "connected" : "not connected";
   body += "\nWaiting to sync: " + String(clips.size());
   body += "\nFree: " + String(flashFree() / 1024) + " KB";
-  showMessage("Idea Stick", body, TFT_SKYBLUE, 5000);
+  showMessage("Pocket Pilot", body, TFT_SKYBLUE, 5000);
 }
 
 static void goToSleep() {
@@ -510,6 +510,21 @@ static void goToSleep() {
 }
 
 // ---------------------------------------------------------------- main
+// Settings live in the "pocketpilot" NVS namespace. Sticks flashed before the
+// rename kept them under the old name: carry the clip counter over once, so new
+// clip ids never repeat ones the phone already has (it drops repeats).
+static void openPrefs() {
+  prefs.begin("pocketpilot", false);
+  if (prefs.isKey("nextId")) return;
+  Preferences old;
+  if (old.begin("ideastick", false)) {  // pre-rename namespace
+    if (old.isKey("nextId")) prefs.putUInt("nextId", old.getUInt("nextId", 1));
+    if (old.isKey("clock")) prefs.putBool("clock", old.getBool("clock", false));
+    old.clear();
+    old.end();
+  }
+}
+
 void setup() {
   setCpuFrequencyMhz(80);  // plenty for BLE + ADPCM, saves power
   auto cfg = M5.config();
@@ -533,7 +548,7 @@ void setup() {
     M5.Display.fillScreen(TFT_BLACK);
   }
 
-  prefs.begin("ideastick", false);
+  openPrefs();
   if (!LittleFS.begin(true)) {
     showMessage("Error", "Storage failed to start.", TFT_RED, 5000);
   }
@@ -542,7 +557,7 @@ void setup() {
 
   stayAwake(timerWake ? 20000 : kIdleSleepMs);
   if (cause != ESP_SLEEP_WAKEUP_EXT0 && !timerWake) {
-    showMessage("Idea Stick", "Hold the big button and talk.", TFT_SKYBLUE, 3000);
+    showMessage("Pocket Pilot", "Hold the big button and talk.", TFT_SKYBLUE, 3000);
   }
 }
 

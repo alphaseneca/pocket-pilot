@@ -2,7 +2,7 @@
 //
 // The model is downloaded once (Wi-Fi recommended) and kept in the app's
 // storage. Transcription runs on its own thread so the app stays smooth.
-package com.ideastick.ideastick.core
+package com.pocketpilot.app.core
 
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer

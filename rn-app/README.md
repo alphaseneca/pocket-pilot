@@ -1,6 +1,6 @@
-# Idea Stick app (React Native + Kotlin)
+# Pocket Pilot app (React Native + Kotlin)
 
-The UI is TypeScript in `src/`. The parts that must keep running with the app closed are native Kotlin in `android/app/src/main/java/com/ideastick/ideastick/core/`:
+The UI is TypeScript in `src/`. The parts that must keep running with the app closed are native Kotlin in `android/app/src/main/java/com/pocketpilot/app/core/`:
 
 | File | What it does |
 |---|---|

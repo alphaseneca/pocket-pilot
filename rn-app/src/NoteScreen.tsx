@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert, Linking, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { when } from './HomeScreen';
-import { AppState, IdeaStick, Note, updateNote } from './native';
+import { AppState, PocketPilot, Note, updateNote } from './native';
 import { Theme } from './theme';
 import { Button, Chip, Header, HeaderAction, SectionTitle } from './ui';
 
@@ -15,7 +15,7 @@ export function NoteScreen({ t, s, note, onBack }: { t: Theme; s: AppState; note
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          IdeaStick.deleteNote(note.id);
+          PocketPilot.deleteNote(note.id);
           onBack();
         },
       },
@@ -88,7 +88,7 @@ export function NoteScreen({ t, s, note, onBack }: { t: Theme; s: AppState; note
         {!!note.error && <Text style={[styles.error, { color: t.error }]}>{note.error}</Text>}
         {(note.stage === 'failed' || !!note.error) && (
           <View style={styles.retry}>
-            <Button t={t} label="Try again" onPress={() => IdeaStick.retry(note.id)} />
+            <Button t={t} label="Try again" onPress={() => PocketPilot.retry(note.id)} />
           </View>
         )}
       </ScrollView>

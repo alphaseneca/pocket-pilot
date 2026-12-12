@@ -1,4 +1,4 @@
-package com.ideastick.ideastick
+package com.pocketpilot.app
 
 import android.content.BroadcastReceiver
 import android.content.Context

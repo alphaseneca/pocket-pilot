@@ -1,8 +1,8 @@
 #!/bin/bash
-# Builds the release APK and signs it with the Idea Stick release key.
+# Builds the release APK and signs it with the Pocket Pilot release key.
 # The signature carries a rotation lineage from the old debug key, so phones
 # that had the earlier debug-signed build upgrade in place (no data loss).
-# Output: dist/IdeaStick-<version>.apk
+# Output: dist/PocketPilot-<version>.apk
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
@@ -16,7 +16,7 @@ keyAlias=$(prop keyAlias)
 [ "${SKIP_GRADLE:-}" = 1 ] || (cd android && ./gradlew :app:assembleRelease --console=plain -q)
 VERSION=$(grep -m1 versionName android/app/build.gradle | sed -E 's/.*"(.*)".*/\1/')
 mkdir -p dist
-OUT="dist/IdeaStick-$VERSION.apk"
+OUT="dist/PocketPilot-$VERSION.apk"
 "$BT/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release.apk "$OUT.tmp"
 "$BT/apksigner" sign \
   --ks android/app/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey \

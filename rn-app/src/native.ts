@@ -1,4 +1,4 @@
-// Typed access to the native Engine (android/.../IdeaStickModule.kt).
+// Typed access to the native Engine (android/.../PocketPilotModule.kt).
 import { useEffect, useState } from 'react';
 import { DeviceEventEmitter, NativeModules } from 'react-native';
 
@@ -70,7 +70,7 @@ export interface AppState {
   notes: Note[];
 }
 
-interface IdeaStickNative {
+interface PocketPilotNative {
   getState(): Promise<string>;
   startLink(): void;
   repair(): void;
@@ -90,10 +90,10 @@ interface IdeaStickNative {
   requestIgnoreBatteryOptimizations(): void;
 }
 
-export const IdeaStick: IdeaStickNative = NativeModules.IdeaStick;
+export const PocketPilot: PocketPilotNative = NativeModules.PocketPilot;
 
 export function updateNote(id: string, fields: Partial<Pick<Note, 'done' | 'category' | 'priority'>>) {
-  IdeaStick.updateNote(id, JSON.stringify(fields));
+  PocketPilot.updateNote(id, JSON.stringify(fields));
 }
 
 /** Live app state, pushed from the native side whenever something changes. */
@@ -101,8 +101,8 @@ export function useAppState(): AppState | null {
   const [state, setState] = useState<AppState | null>(null);
   useEffect(() => {
     let alive = true;
-    IdeaStick.getState().then(s => alive && setState(JSON.parse(s)));
-    const sub = DeviceEventEmitter.addListener('IdeaStickState', (s: string) => {
+    PocketPilot.getState().then(s => alive && setState(JSON.parse(s)));
+    const sub = DeviceEventEmitter.addListener('PocketPilotState', (s: string) => {
       if (alive) setState(JSON.parse(s));
     });
     return () => {

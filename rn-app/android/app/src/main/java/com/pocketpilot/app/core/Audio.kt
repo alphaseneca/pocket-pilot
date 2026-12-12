@@ -1,5 +1,5 @@
 // IMA-ADPCM decoder matching firmware/src/adpcm.h, plus WAV helpers.
-package com.ideastick.ideastick.core
+package com.pocketpilot.app.core
 
 import java.io.File
 import java.nio.ByteBuffer

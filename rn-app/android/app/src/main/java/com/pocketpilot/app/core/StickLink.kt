@@ -4,7 +4,7 @@
 // permanently open radio connection. Android's "auto connect" waits in the
 // background and reconnects within a second or two whenever the stick wakes
 // up and advertises. Protocol: firmware/src/main.cpp.
-package com.ideastick.ideastick.core
+package com.pocketpilot.app.core
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
@@ -82,7 +82,7 @@ class StickLink(
     @Volatile var receivingClipId: Long? = null
     @Volatile var receivingProgress = 0.0
 
-    private val prefs = ctx.getSharedPreferences("idea_stick", Context.MODE_PRIVATE)
+    private val prefs = Prefs.open(ctx)
     private val main = Handler(Looper.getMainLooper())
     private val manager = ctx.getSystemService(BluetoothManager::class.java)
     private val adapter: BluetoothAdapter? get() = manager?.adapter

@@ -2,7 +2,7 @@
 // how recent rows were filed) so notes are sorted into what already exists
 // there, then creates one row per note.
 // API version 2026-12-01 (databases contain "data sources"; rows live in a data source).
-package com.ideastick.ideastick.core
+package com.pocketpilot.app.core
 
 import org.json.JSONArray
 import org.json.JSONObject
