@@ -32,7 +32,7 @@ jobs:
           AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
           git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch -q --depth 1 origin "$REF"
           git checkout -q FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - uses: actions/cache@v4
