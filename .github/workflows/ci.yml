@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: rn-app
+        working-directory: app
     steps:
       - name: Checkout (SHA-256 repo; actions/checkout only handles SHA-1)
         working-directory: .
@@ -73,7 +73,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: rn-app/package-lock.json
+          cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run lint
@@ -96,18 +96,18 @@ jobs:
           git checkout -q FETCH_HEAD
       - uses: ./.github/actions/android-setup
       - name: Kotlin unit tests
-        working-directory: rn-app/android
+        working-directory: app/android
         run: ./gradlew :app:testDebugUnitTest --console=plain
       - name: Build release APK (debug-signed)
-        working-directory: rn-app/android
+        working-directory: app/android
         run: ./gradlew :app:assembleRelease --console=plain
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-test-reports
-          path: rn-app/android/app/build/reports/tests/
+          path: app/android/app/build/reports/tests/
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: apk-debug-signed
-          path: rn-app/android/app/build/outputs/apk/release/app-release.apk
+          path: app/android/app/build/outputs/apk/release/app-release.apk

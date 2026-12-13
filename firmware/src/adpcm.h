@@ -1,5 +1,5 @@
 // IMA ADPCM (4 bits per sample) encoder.
-// The phone app has a matching decoder (rn-app/.../core/Audio.kt); both are
+// The phone app has a matching decoder (app/.../core/Audio.kt); both are
 // tested against the same vectors in firmware/test/vectors.
 // A clip always starts with predictor = 0 and index = 0, and the two
 // 4-bit codes of a byte are stored low nibble first.

@@ -182,7 +182,7 @@ function kindIcon(kind: string | null) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  listPad: { paddingBottom: 120 },
+  listPad: { paddingBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center' },
   card: { margin: 12, marginTop: 8, padding: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   dot: { width: 10, height: 10, borderRadius: 5, marginRight: 10 },

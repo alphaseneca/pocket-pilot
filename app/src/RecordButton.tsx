@@ -40,25 +40,26 @@ export function RecordButton({ t, s }: { t: Theme; s: AppState }) {
   };
 
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
-      {recording && (
-        <View style={[styles.pill, { backgroundColor: t.card, borderColor: t.border }]}>
-          <View style={styles.redDot} />
-          <Text style={[styles.time, { color: t.text }]}>{clock(now - s.phone.startedAt)}</Text>
-        </View>
-      )}
+    <View style={[styles.dock, { backgroundColor: t.bg, borderTopColor: t.border }]}>
       <Pressable
         onPressIn={onPressIn}
         onPressOut={onPressOut}
         delayLongPress={60_000}
+        hitSlop={16}
         accessibilityRole="button"
         accessibilityLabel="Hold to record a note"
         style={({ pressed }) => [
           styles.fab,
-          { backgroundColor: recording ? '#E5484D' : t.primary, transform: [{ scale: pressed ? 0.9 : 1 }], elevation: pressed ? 1 : 6 },
+          { backgroundColor: recording ? '#E5484D' : t.primary, transform: [{ scale: pressed ? 0.92 : 1 }], elevation: pressed ? 1 : 4 },
         ]}>
         <Mic />
       </Pressable>
+      <View style={styles.label}>
+        {recording && <View style={styles.redDot} />}
+        <Text style={[styles.labelText, { color: recording ? t.text : t.sub }]}>
+          {recording ? clock(now - s.phone.startedAt) : 'Hold to talk'}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -74,25 +75,22 @@ function Mic() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 24, alignItems: 'center' },
-  pill: {
-    flexDirection: 'row',
+  dock: {
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginBottom: 12,
+    paddingTop: 12,
+    paddingBottom: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  redDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5484D', marginRight: 8 },
-  time: { fontSize: 16, fontVariant: ['tabular-nums'] },
+  label: { flexDirection: 'row', alignItems: 'center', marginTop: 6, height: 20 },
+  labelText: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  redDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E5484D', marginRight: 6 },
   fab: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
+    elevation: 4,
   },
   mic: { alignItems: 'center' },
   micHead: { width: 14, height: 22, borderRadius: 7, backgroundColor: '#FFFFFF' },

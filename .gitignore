@@ -6,6 +6,3 @@ firmware/.pio/
 firmware/.vscode/
 # Built firmware image (CI attaches it to releases)
 PocketPilot-firmware-M5StickCPlus.bin
-# Legacy Flutter build output
-legacy/flutter-app/build/
-legacy/flutter-app/.dart_tool/

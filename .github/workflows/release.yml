@@ -59,23 +59,23 @@ jobs:
       - name: Tag must match the app version
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
-          VERSION=$(grep -m1 versionName rn-app/android/app/build.gradle | sed -E 's/.*"(.*)".*/\1/')
+          VERSION=$(grep -m1 versionName app/android/app/build.gradle | sed -E 's/.*"(.*)".*/\1/')
           if [ "v$VERSION" != "$TAG" ]; then
-            echo "::error::Tag $TAG doesn't match versionName $VERSION in rn-app/android/app/build.gradle"
+            echo "::error::Tag $TAG doesn't match versionName $VERSION in app/android/app/build.gradle"
             exit 1
           fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - uses: ./.github/actions/android-setup
       - name: Kotlin unit tests
-        working-directory: rn-app/android
+        working-directory: app/android
         run: ./gradlew :app:testDebugUnitTest --console=plain
       - name: APK
-        working-directory: rn-app/android
+        working-directory: app/android
         run: |
           # Signed with the generic React Native test key: fine for a fresh
           # install, but it can't update a phone that has a build signed with
           # the owner's release key (those are built locally with
-          # rn-app/scripts/build-release.sh).
+          # app/scripts/build-release.sh).
           ./gradlew :app:assembleRelease --console=plain
           mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/PocketPilot-$VERSION.apk"
       - uses: actions/upload-artifact@v4

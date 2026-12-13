@@ -21,8 +21,7 @@ Only the text of a note leaves the phone, and only if you add an AI key or conne
 | Folder | What |
 |---|---|
 | [`firmware/`](firmware) | Stick firmware (PlatformIO, Arduino, M5Unified, NimBLE) |
-| [`rn-app/`](rn-app) | Android app (React Native UI, Kotlin engine) |
-| [`legacy/flutter-app/`](legacy/flutter-app) | First Flutter version, unmaintained |
+| [`app/`](app) | Android app (React Native UI, Kotlin engine) |
 
 ## 1. Flash the stick
 
@@ -36,15 +35,15 @@ cd firmware && pio run -t upload
 
 ## 2. Build and install the app (Android)
 
-**React Native version (`rn-app/`, the one installed on the phone).** UI in `rn-app/src` (TypeScript); Bluetooth, transcription, Claude sorting and the background service are native Kotlin in `rn-app/android/app/src/main/java/com/pocketpilot/app/core`. Needs Node, JDK 17 and the Android SDK (platform 37.0, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1):
+**The app (`app/`).** UI in `app/src` (TypeScript); Bluetooth, transcription, Claude sorting and the background service are native Kotlin in `app/android/app/src/main/java/com/pocketpilot/app/core`. Needs Node, JDK 17 and the Android SDK (platform 37.0, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1):
 
 ```bash
-cd rn-app && npm install
+cd app && npm install
 ./scripts/build-release.sh
 adb install -r dist/PocketPilot-0.1.0.apk
 ```
 
-`build-release.sh` signs with the release key in `rn-app/android/keys/` (`release.jks` and its passwords in `keystore.properties`). **Back up that folder.** Without it you can't ship updates to the installed app.
+`build-release.sh` signs with the release key in `app/android/keys/` (`release.jks` and its passwords in `keystore.properties`). **Back up that folder.** Without it you can't ship updates to the installed app.
 
 **Or** install the APK from the [latest release](https://github.com/alphaseneca/pocket-pilot/releases/latest).
 
@@ -99,20 +98,20 @@ adb install -r dist/PocketPilot-0.1.0.apk
 |---|---|---|
 | Firmware unit tests (ADPCM encoder, shared test vectors) | `cd firmware && pio test -e native` | ✓ |
 | Firmware build | `cd firmware && pio run -e m5stick-c-plus` | ✓ |
-| App: JS tests, types, lint | `cd rn-app && npm test && npx tsc --noEmit && npm run lint` | ✓ |
-| App: Kotlin unit tests (second brain, Notion setup and writing, AI answer checking, log, audio, storage) | `cd rn-app/android && ./gradlew :app:testDebugUnitTest` | ✓ |
-| App: release APK | `cd rn-app && ./scripts/build-release.sh` | ✓ |
+| App: JS tests, types, lint | `cd app && npm test && npx tsc --noEmit && npm run lint` | ✓ |
+| App: Kotlin unit tests (second brain, Notion setup and writing, AI answer checking, log, audio, storage) | `cd app/android && ./gradlew :app:testDebugUnitTest` | ✓ |
+| App: release APK | `cd app && ./scripts/build-release.sh` | ✓ |
 
 The firmware's encoder and the app's decoder are both tested against the same audio files in `firmware/test/vectors/`, so they can't drift apart.
 
-**Releases:** push a tag like `v0.1.0` (it must match `versionName` in `rn-app/android/app/build.gradle`). The [release workflow](.github/workflows/release.yml) builds the firmware and the APK and attaches both to a GitHub release. No secrets are needed. The release APK is signed with the generic React Native test key: it installs fine on a new phone but can't update a phone that already has a build signed with your own key. Build those updates locally with `rn-app/scripts/build-release.sh`, which uses the key in `rn-app/android/keys/`.
+**Releases:** push a tag like `v0.1.0` (it must match `versionName` in `app/android/app/build.gradle`). The [release workflow](.github/workflows/release.yml) builds the firmware and the APK and attaches both to a GitHub release. No secrets are needed. The release APK is signed with the generic React Native test key: it installs fine on a new phone but can't update a phone that already has a build signed with your own key. Build those updates locally with `app/scripts/build-release.sh`, which uses the key in `app/android/keys/`.
 
 ## Files
 
 - `firmware/src/main.cpp`: stick logic. `firmware/src/adpcm.h`: 4:1 audio compression.
-- `rn-app/src/`: screens (TypeScript). `src/filters.ts`: note list filters.
-- `rn-app/android/app/src/main/java/com/pocketpilot/app/core/`: Bluetooth, audio, speech recognition, Notion, AI sorting, pipeline. See [`rn-app/README.md`](rn-app/README.md).
-- `rn-app/android/app/src/main/java/com/pocketpilot/app/`: background service, boot receiver, the bridge to React Native.
+- `app/src/`: screens (TypeScript). `src/filters.ts`: note list filters.
+- `app/android/app/src/main/java/com/pocketpilot/app/core/`: Bluetooth, audio, speech recognition, Notion, AI sorting, pipeline. See [`app/README.md`](app/README.md).
+- `app/android/app/src/main/java/com/pocketpilot/app/`: background service, boot receiver, the bridge to React Native.
 
 ## Notes
 
