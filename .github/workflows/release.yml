@@ -37,7 +37,7 @@ jobs:
       - run: pio test -e native
       - run: pio run -e m5stick-c-plus
       - run: ./scripts/merge-bin.sh "$GITHUB_WORKSPACE/PocketPilot-firmware-M5StickCPlus.bin"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firmware
           path: PocketPilot-firmware-M5StickCPlus.bin
@@ -78,7 +78,7 @@ jobs:
           # app/scripts/build-release.sh).
           ./gradlew :app:assembleRelease --console=plain
           mv app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/PocketPilot-$VERSION.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apk
           path: PocketPilot-*.apk
