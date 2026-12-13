@@ -3,7 +3,7 @@
 [![CI](https://github.com/alphaseneca/pocket-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/alphaseneca/pocket-pilot/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-Hold the button on your M5StickC Plus, talk, and let go. Your phone turns what you said into text on the device itself (English or Nepali), then files it into a **second brain** built on Tiago Forte's **PARA** method: each note goes to the Project it moves forward, the Area of your life it belongs to, a Resource topic, or the Inbox. Spoken to-dos become **GTD** tasks (next action, waiting for, someday), each note gets a title that states its point, a short summary and key points, and links to related notes. No random tags.
+Hold the button on your M5StickC Plus (or the record button in the app), talk, and let go. Your phone turns what you said into text on the device itself (English or Nepali), then files it into a **second brain** built on Tiago Forte's **PARA** method: each note goes to the Project it moves forward, the Area of your life it belongs to, a Resource topic, or the Inbox. Spoken to-dos become **GTD** tasks (next action, waiting for, someday), each note gets a title that states its point, a short summary and key points, and links to related notes. No random tags.
 
 It works offline: everything lives on the phone first, waits for the internet if needed, and is mirrored to your PARA databases in **Notion** (e.g. Thomas Frank's PARA template) when you connect it. Every step is logged, so you can see why a note went where it did and tune the AI's instructions.
 
@@ -11,7 +11,8 @@ It works offline: everything lives on the phone first, waits for the internet if
 M5StickC Plus --(Bluetooth LE, compressed audio)--> Android app
   hold A = record                                    ├─ speech-to-text on the phone (English or Nepali)
   B = status                                         ├─ Claude or Gemini files it with PARA + GTD (optional)
-  deep sleep when idle                               ├─ second brain on the phone (works offline)
+  deep sleep when idle                               ├─ or record on the phone: app, widget, shortcut
+                                                     ├─ second brain on the phone (works offline)
                                                      ├─ mirrored to Notion (optional)
                                                      └─ where it went is shown back on the stick
 ```
@@ -35,12 +36,12 @@ cd firmware && pio run -t upload
 
 ## 2. Build and install the app (Android)
 
-**The app (`app/`).** UI in `app/src` (TypeScript); Bluetooth, transcription, Claude sorting and the background service are native Kotlin in `app/android/app/src/main/java/com/pocketpilot/app/core`. Needs Node, JDK 17 and the Android SDK (platform 37.0, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1):
+**The app (`app/`).** UI in `app/src` (TypeScript); Bluetooth, recording, transcription, AI filing, Notion sync and the background service are native Kotlin in `app/android/app/src/main/java/com/pocketpilot/app/core`. Needs Node, JDK 17 and the Android SDK (platform 37.0, build-tools 37.0.0, NDK 27.1.12297006, CMake 3.22.1):
 
 ```bash
 cd app && npm install
 ./scripts/build-release.sh
-adb install -r dist/PocketPilot-0.1.0.apk
+adb install -r dist/PocketPilot-*.apk
 ```
 
 `build-release.sh` signs with the release key in `app/android/keys/` (`release.jks` and its passwords in `keystore.properties`). **Back up that folder.** Without it you can't ship updates to the installed app.
@@ -57,6 +58,8 @@ adb install -r dist/PocketPilot-0.1.0.apk
 6. Optional, **Notion**: at notion.so/developers/tokens tap **New token**, pick the **Notion API** capability and copy the token. In Settings, paste it and tap **Find my second brain**. The token sees what you can see, so nothing needs sharing. The app lists which of your databases it uses.
 
 ## Using it
+
+**On the phone:** hold the round button at the bottom of the app and talk, let go to save. You can also add the **Record** widget to your home screen (tap to start, tap again to save) or long-press the app icon for **Record note**. Button-mapping apps (Key Mapper, Tasker, the Xiaomi button shortcut) can start and stop a recording by sending the intent `com.pocketpilot.app.TOGGLE_RECORDING`. Recordings with nothing said in them are deleted.
 
 | Stick | What happens |
 |---|---|
@@ -111,11 +114,13 @@ The firmware's encoder and the app's decoder are both tested against the same au
 - `firmware/src/main.cpp`: stick logic. `firmware/src/adpcm.h`: 4:1 audio compression.
 - `app/src/`: screens (TypeScript). `src/filters.ts`: note list filters.
 - `app/android/app/src/main/java/com/pocketpilot/app/core/`: Bluetooth, audio, speech recognition, Notion, AI sorting, pipeline. See [`app/README.md`](app/README.md).
-- `app/android/app/src/main/java/com/pocketpilot/app/`: background service, boot receiver, the bridge to React Native.
+- `app/android/app/src/main/java/com/pocketpilot/app/`: background service, boot receiver, phone recording (service, widget, shortcut), the bridge to React Native.
+- [`AGENTS.md`](AGENTS.md): notes for working on the code (setup, testing on the phone, project rules).
 
 ## Notes
 
 - AI keys and the Notion token are stored in the app's private storage on your phone. They are only sent to Anthropic, Google or Notion.
+- The release APK is about 26 MB (arm64 phones only). Speech models are downloaded separately in Settings.
 
 ## License
 
